@@ -1,0 +1,2221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>景ナビ - 仮想マップ対応・景色撮影×チェックポイント観光ナビ</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <!-- TensorFlow.js & MobileNet v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      background-color: #0f172a;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .hold-btn:active {
+      transform: scale(0.97);
+    }
+
+    canvas {
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-900">
+  <!-- トップバー -->
+  <header class="bg-slate-900 border-b border-slate-800 text-white px-4 py-2.5 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-black flex items-center justify-center shadow">
+          📸
+        </div>
+        <div>
+          <h1 class="text-sm font-black tracking-wide leading-tight">
+            景ナビ <span class="text-amber-400 text-xs font-bold">VIRTUAL SANDBOX</span>
+          </h1>
+          <p class="text-[11px] text-slate-400">景色撮影×チェックポイント型 観光経路案内プロトタイプ</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- TensorFlow.js MobileNet ステータス -->
+        <div class="bg-slate-800 border border-slate-700 px-3 py-1 rounded-full flex items-center gap-2 text-xs">
+          <span id="ai-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="ai-status-text" class="text-slate-200 font-bold">MobileNet AI 読込中...</span>
+        </div>
+
+        <!-- モバイル時のパネル切替ボタン -->
+        <button onclick="toggleMobileSimFocus()" class="lg:hidden bg-amber-500 text-slate-950 font-black text-xs px-3 py-1.5 rounded-lg">
+          🗺️ 仮想マップ操作へ
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- トースト通知（ルート自動再作成・判定通知など） -->
+  <div id="toast-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md bg-amber-500 text-slate-950 px-4 py-3 rounded-2xl shadow-2xl border-2 border-white flex items-center gap-3 transition-all">
+    <div class="w-7 h-7 rounded-full bg-slate-900 text-amber-400 flex items-center justify-center shrink-0 font-black text-xs">!</div>
+    <div id="toast-message" class="text-xs font-black leading-snug">通知メッセージ</div>
+  </div>
+
+  <!-- メイン2カラムレイアウト（左：スマホアプリUI / 右：仮想マップ＆移動シミュレーター） -->
+  <div class="max-w-6xl mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- =====================================================================
+         LEFT COLUMN: モバイルアプリ本体 (5カラム)
+         ===================================================================== -->
+    <div class="lg:col-span-5 w-full max-w-[460px] mx-auto bg-slate-50 rounded-[2rem] shadow-2xl border-4 border-slate-800 overflow-hidden flex flex-col min-h-[720px]">
+      <!-- アプリ内ステータスバー -->
+      <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
+        <span class="font-bold text-amber-400" id="app-mode-label">STEP 1: 目的地・ルート設定</span>
+        <span class="font-mono text-[11px] text-slate-300" id="app-gps-mini">41.7687, 140.7288</span>
+      </div>
+
+      <!-- *******************************************************************
+           VIEW 1: 目的地・ルート設定画面
+           ******************************************************************* -->
+      <section id="view-setup" class="p-4 space-y-4 flex-1 flex flex-col">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-black bg-teal-50 text-teal-800 px-2.5 py-1 rounded-full">🚶 徒歩観光モード</span>
+            <span class="text-[11px] text-slate-500 font-bold">APIキー不要・仮想マップ動作</span>
+          </div>
+          <h2 class="text-base font-black text-slate-900 leading-snug">
+            スマホを見続けずに景色を楽しむ<br>チェックポイント散歩を設定
+          </h2>
+
+          <!-- コース選択 -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">観光コース（または右の仮想マップをタップ）</label>
+            <select id="select-preset" onchange="onSelectPreset()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600">
+              <option value="course_brick">🏛️ 赤レンガ倉庫コース（函館駅 → ベイエリア）</option>
+              <option value="course_slope">⛪ 八幡坂・元町コース（ベイエリア → 元町教会群）</option>
+              <option value="course_goryokaku">⭐ 五稜郭・湯の川コース（中央通り → 五稜郭タワー）</option>
+              <option value="custom">📍 仮想マップ上の地点を目的地に設定中</option>
+            </select>
+          </div>
+
+          <!-- 等間隔チェックポイント間隔 -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-bold text-slate-700">撮影ポイントの等間隔配置</label>
+              <span id="setup-interval-text" class="text-xs font-black text-teal-700">150m ごと</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="setIntervalMeters(100)" id="btn-int-100" class="int-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600">100m間隔</button>
+              <button type="button" onclick="setIntervalMeters(150)" id="btn-int-150" class="int-btn py-2 rounded-xl text-xs font-bold border-2 border-teal-600 bg-teal-50 text-teal-800">150m間隔</button>
+              <button type="button" onclick="setIntervalMeters(200)" id="btn-int-200" class="int-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600">200m間隔</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 生成されたチェックポイント一覧プレビュー -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex-1 flex flex-col space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-slate-800">生成されたルート＆撮影ポイント</span>
+            <span id="setup-summary-badge" class="text-[11px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">計算中...</span>
+          </div>
+          <p class="text-[11px] text-slate-500">
+            右側の仮想マップの交差点・名所をクリックすると、目的地を自由に切り替えて最短ルート（ダイクストラ法）を再計算できます。
+          </p>
+          <div id="setup-cp-list" class="space-y-1.5 overflow-y-auto max-h-[230px] pr-1">
+            <!-- JSで動的描画 -->
+          </div>
+        </div>
+
+        <button onclick="startJourney()" class="w-full bg-gradient-to-r from-teal-700 to-slate-900 hover:from-teal-600 hover:to-slate-800 text-white font-black py-4 rounded-2xl shadow-lg flex items-center justify-center gap-2 text-sm transition active:scale-[0.99]">
+          <span>このルートで案内スタート</span>
+          <span>→</span>
+        </button>
+      </section>
+
+      <!-- *******************************************************************
+           VIEW 1.5: 案内スタート時の5秒間・全体ルート表示画面
+           ******************************************************************* -->
+      <section id="view-overview" class="hidden p-4 space-y-3 flex-1 flex flex-col">
+        <div class="bg-slate-900 text-white rounded-2xl p-3.5 shadow-md space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-black bg-amber-500 text-slate-950 px-2.5 py-0.5 rounded-full">🗺️ 全体ルート確認</span>
+            <span id="overview-cp-count" class="text-[11px] font-mono text-amber-300">全 4 地点</span>
+          </div>
+          <h2 id="overview-course-title" class="text-base font-black leading-snug">赤レンガ倉庫コース 全体ルート</h2>
+          <p class="text-[11px] text-slate-300">スタートから目的地までの全体ルートと撮影ポイントを確認しましょう</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex-1 flex flex-col">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-bold text-slate-700">📍 ルート全体プレビュー</span>
+            <span id="overview-countdown-text" class="text-teal-700 font-black">5秒後に目標景色ナビへ遷移します</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2">
+            <div id="overview-progress-bar" class="h-full bg-amber-500 transition-all duration-100" style="width: 100%"></div>
+          </div>
+
+          <div class="relative w-full flex-1 min-h-[280px] rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+            <canvas id="overview-map-canvas" width="440" height="330" class="w-full h-full object-cover"></canvas>
+          </div>
+
+          <div class="flex items-center justify-center gap-4 mt-2 text-[11px] text-slate-600 font-bold">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>スタート</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-1.5 bg-sky-400 inline-block rounded"></span>案内ルート</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>撮影ポイント</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- *******************************************************************
+           VIEW 2: State 1 待機画面（景色ヒント ＋ 進行方向矢印 ＋ ヘルプ）
+           ******************************************************************* -->
+      <section id="view-standby" class="hidden p-4 space-y-3 flex-1 flex flex-col">
+        <!-- 撮影済みチェック進捗バー -->
+        <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-bold text-slate-500">撮影済みチェック</span>
+            <span id="standby-progress-label" class="text-xs font-black text-teal-700">1 / 4 地点目</span>
+          </div>
+          <div id="standby-stepper" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <!-- JSで生成 -->
+          </div>
+        </div>
+
+        <!-- 次に目指す景色の写真ヒント（地図の代わりに景色を提示） -->
+        <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="bg-amber-100 text-amber-950 text-[11px] font-black px-2.5 py-0.5 rounded-lg">🎯 次に探す景色</span>
+            <span id="standby-cp-title" class="text-xs font-black text-slate-800">CP1: 赤レンガ倉庫前</span>
+          </div>
+
+          <div class="relative w-full aspect-square max-h-[250px] mx-auto rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-inner">
+            <img id="standby-ref-img" alt="目標景色ヒント" class="w-full h-full object-cover" />
+            <div class="absolute bottom-2 left-2 right-2 bg-slate-950/75 backdrop-blur-sm text-white px-3 py-1.5 rounded-lg flex items-center justify-between text-[11px]">
+              <span>この風景が見える場所を探そう</span>
+              <span id="standby-bearing-text" class="font-mono text-amber-300">方角: 南西</span>
+            </div>
+          </div>
+
+          <!-- カスタム見本画像のアップロード（任意検証用） -->
+          <div class="flex justify-end">
+            <label class="text-[11px] text-slate-500 hover:text-slate-800 underline cursor-pointer">
+              📁 見本画像を任意の画像に差し替える
+              <input type="file" accept="image/*" onchange="replaceReferenceImage(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 常時表示の簡易ナビ（ハバーサイン距離 ＋ 進行方向矢印） -->
+        <div class="bg-slate-900 text-white rounded-2xl p-3.5 shadow-md flex items-center justify-between">
+          <div class="space-y-1">
+            <p class="text-[10px] text-slate-400 font-bold">目標地点までの距離（ハバーサイン算出）</p>
+            <div class="flex items-baseline gap-1">
+              <span id="standby-dist-val" class="text-3xl font-black text-amber-400 font-mono">120</span>
+              <span class="text-xs font-bold text-slate-300">m</span>
+            </div>
+            <span id="standby-zone-badge" class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+              ±20m圏内で撮影クリア可能
+            </span>
+          </div>
+
+          <!-- 進行方向矢印 -->
+          <div class="flex flex-col items-center">
+            <div class="w-14 h-14 rounded-full bg-slate-800 border-2 border-amber-400/50 flex items-center justify-center">
+              <div id="standby-arrow" class="transition-transform duration-300 text-amber-400">
+                <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z" />
+                </svg>
+              </div>
+            </div>
+            <span class="text-[10px] text-slate-400 mt-1 font-bold">進行方向</span>
+          </div>
+        </div>
+
+        <!-- アクションボタン（カメラ起動 ＆ 救済ヘルプボタン） -->
+        <div class="mt-auto space-y-2">
+          <button onclick="enterCameraView()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black py-3.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 text-sm transition active:scale-[0.99]">
+            <span>📸 カメラを起動して景色を撮影</span>
+          </button>
+
+          <button onclick="openHelpOverlay()" class="w-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+            <span>🆘 ヘルプ（正解ルートの全体地図を表示）</span>
+            <span id="standby-help-count" class="bg-slate-200 text-slate-800 px-1.5 py-0.5 rounded text-[10px]">0回</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- *******************************************************************
+           VIEW 3: State 2 撮影画面（透過オーバーレイ ＋ AI/GPS正誤判定）
+           ******************************************************************* -->
+      <section id="view-camera" class="hidden p-4 space-y-3 flex-1 flex flex-col bg-slate-950 text-white">
+        <div class="flex items-center justify-between">
+          <button onclick="exitCameraView()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg font-bold">
+            ← 待機画面へ
+          </button>
+          <span id="cam-header-title" class="text-xs font-black text-amber-400">CP1 撮影判定</span>
+          <span id="cam-header-dist" class="text-[11px] font-mono bg-slate-800 px-2 py-1 rounded">距離: --m</span>
+        </div>
+
+        <!-- カメラモード切替（仮想カメラ / 実カメラ） -->
+        <div class="flex items-center justify-between bg-slate-900 px-3 py-2 rounded-xl border border-slate-800 text-[11px]">
+          <span class="text-slate-400 font-bold">カメラ入力:</span>
+          <div class="flex gap-1.5">
+            <button id="btn-cam-virtual" onclick="switchCameraSource('virtual')" class="px-2.5 py-1 rounded-lg font-bold bg-amber-500 text-slate-950">
+              🏞️ 仮想カメラ（現在地の景色）
+            </button>
+            <button id="btn-cam-webcam" onclick="switchCameraSource('webcam')" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 text-slate-300">
+              📷 実カメラ
+            </button>
+          </div>
+        </div>
+
+        <!-- 1:1 スクエアファインダー ＋ 透過オーバーレイ -->
+        <div class="relative w-full aspect-square max-h-[260px] mx-auto rounded-2xl overflow-hidden bg-slate-900 border-2 border-slate-700 shadow-2xl">
+          <!-- 仮想カメラキャンバス（現在地に応じた風景をリアルタイム生成） -->
+          <canvas id="virtual-cam-canvas" width="480" height="480" class="w-full h-full object-cover"></canvas>
+          <!-- 実カメラビデオ -->
+          <video id="webcam-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+
+          <!-- 目標景色の透過オーバーレイ -->
+          <img id="cam-overlay-img" alt="透過オーバーレイ" class="hidden absolute inset-0 w-full h-full object-cover pointer-events-none transition-opacity duration-150" style="opacity: 0.45;" />
+
+          <!-- フレームガイド -->
+          <div class="absolute inset-3 border border-white/40 rounded-xl pointer-events-none flex items-end justify-center pb-1.5">
+            <span id="cam-overlay-badge" class="text-[10px] bg-black/65 text-white px-2.5 py-0.5 rounded-full">
+              1:1 スクエア枠（長押しで透過ヒント表示）
+            </span>
+          </div>
+        </div>
+
+        <!-- 画面酔い対策：透過オーバーレイ操作パネル -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+          <!-- 長押し中のみ表示するボタン -->
+          <button id="btn-hold-peek"
+            onmousedown="setHoldPeek(true)" onmouseup="setHoldPeek(false)" onmouseleave="setHoldPeek(false)"
+            ontouchstart="setHoldPeek(true); event.preventDefault();" ontouchend="setHoldPeek(false)"
+            class="hold-btn w-full bg-slate-800 hover:bg-slate-700 active:bg-amber-500 active:text-slate-950 border border-amber-400/50 text-amber-300 font-black py-2.5 rounded-xl text-xs transition">
+            👆 長押し中だけ目標景色の透過オーバーレイを表示
+          </button>
+
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300 font-bold shrink-0">
+              <input type="checkbox" id="chk-always-overlay" onchange="toggleAlwaysPeek(this.checked)" class="accent-amber-400 w-3.5 h-3.5" />
+              <span>常時重ね合わせ</span>
+            </label>
+            <div class="flex items-center gap-1.5 flex-1">
+              <span class="text-[10px] text-slate-400">透過度</span>
+              <input type="range" min="15" max="80" value="45" oninput="updateOverlayOpacity(this.value)" class="w-full accent-amber-400 h-1.5 bg-slate-700 rounded-lg" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 正誤判定結果カード -->
+        <div id="judgment-card" class="hidden bg-slate-900 border border-slate-700 rounded-2xl p-3 space-y-2 text-xs">
+          <div id="judgment-title" class="font-black text-sm text-amber-400">判定中...</div>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div class="bg-slate-800 p-2 rounded-lg">
+              <span class="text-slate-400 block">GPS距離（±20m基準）</span>
+              <span id="judgment-gps" class="font-black text-white">-- m</span>
+            </div>
+            <div class="bg-slate-800 p-2 rounded-lg">
+              <span class="text-slate-400 block">MobileNet AI類似度</span>
+              <span id="judgment-ai" class="font-black text-white">-- %</span>
+            </div>
+          </div>
+          <p id="judgment-desc" class="text-[11px] text-slate-300 leading-relaxed"></p>
+        </div>
+
+        <!-- シャッター＆テスト入力 -->
+        <div class="mt-auto space-y-1.5">
+          <button onclick="executeShutterJudgment()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black py-3.5 rounded-2xl shadow-lg text-sm flex items-center justify-center gap-2">
+            <span>📸 シャッターを切って判定する</span>
+          </button>
+          <div class="flex gap-2">
+            <label class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold py-2 px-2 rounded-xl text-center cursor-pointer border border-slate-700">
+              📁 任意の写真をアップロードして比較
+              <input type="file" accept="image/*" onchange="testUploadedPhoto(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- *******************************************************************
+           VIEW 4: State 3 撮影成功・一定時間の通過ルート地図表示
+           ******************************************************************* -->
+      <section id="view-cleared" class="hidden p-4 space-y-3 flex-1 flex flex-col">
+        <div class="bg-emerald-600 text-white rounded-2xl p-3.5 shadow-md space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-black bg-white/20 px-2.5 py-0.5 rounded-full">✅ 撮影済みチェック完了</span>
+            <span id="cleared-metrics-badge" class="text-[11px] font-mono">GPS: 6m / AI: 92%</span>
+          </div>
+          <h2 id="cleared-title" class="text-base font-black">CP1 クリア！通過ルートを確認</h2>
+          <p id="cleared-next-dir" class="text-xs text-emerald-100 font-bold">次は北東方向へ進みます</p>
+        </div>
+
+        <!-- 一定時間（5秒）だけ表示される通過ルート地図 -->
+        <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 flex-1 flex flex-col">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-bold text-slate-700">🗺️ 通過済みルート ＆ 次の進行方向</span>
+            <span id="cleared-countdown-text" class="text-teal-700 font-black">5秒後に次の景色へ遷移...</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2">
+            <div id="cleared-progress-bar" class="h-full bg-emerald-500 transition-all duration-100" style="width: 100%"></div>
+          </div>
+
+          <div class="relative w-full flex-1 min-h-[260px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+            <canvas id="cleared-map-canvas" width="440" height="320" class="w-full h-full object-cover"></canvas>
+          </div>
+
+          <div class="flex items-center justify-center gap-4 mt-2 text-[11px] text-slate-600 font-bold">
+            <span class="flex items-center gap-1"><span class="w-3 h-1.5 bg-emerald-500 inline-block rounded"></span>通過ルート</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-1.5 bg-slate-400 inline-block rounded"></span>残りルート</span>
+            <span class="flex items-center gap-1 text-amber-600">➔ 次の進行方向矢印</span>
+          </div>
+        </div>
+
+        <button onclick="advanceToNextCheckpoint()" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-3.5 rounded-2xl shadow text-xs">
+          すぐに次の目標景色へ進む →
+        </button>
+      </section>
+
+      <!-- *******************************************************************
+           VIEW 5: 旅記録まとめ（Instagram風 1:1 インスタント形式）
+           ******************************************************************* -->
+      <section id="view-summary" class="hidden p-4 space-y-4 flex-1 flex flex-col overflow-y-auto max-h-[780px]">
+        <div class="bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 text-white rounded-2xl p-4 shadow-lg space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-black text-amber-400">🎉 GOAL! 旅記録まとめ</span>
+            <span class="text-[10px] bg-white/10 px-2 py-0.5 rounded-full">Instagram風 1:1 フォーマット</span>
+          </div>
+          <h2 id="summary-course-name" class="text-lg font-black">赤レンガ倉庫コース 踏破！</h2>
+          <p class="text-[11px] text-slate-300">通過ルートと撮影した全チェックポイントの景色を1:1スクエアカードにまとめました。</p>
+        </div>
+
+        <!-- ヘルプ回数に基づく旅スタイル診断 -->
+        <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-500">🧭 街歩きスタイル診断</span>
+            <span id="summary-help-badge" class="text-[11px] font-black bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">ヘルプ使用: 0回</span>
+          </div>
+          <h3 id="summary-diag-title" class="text-sm font-black text-teal-800">👑 直感マスターの街歩き達人</h3>
+          <p id="summary-diag-desc" class="text-[11px] text-slate-600 leading-relaxed">
+            ヘルプに頼らず、景色のヒントと方位感覚だけで目的地まで到達しました！
+          </p>
+        </div>
+
+        <!-- Instagram風 1:1 統合インスタントカード（ルートミニ地図＋撮影写真グリッド） -->
+        <div class="bg-white rounded-3xl overflow-hidden shadow-md border border-slate-200">
+          <div class="px-4 py-2.5 flex items-center justify-between border-b border-slate-100">
+            <div class="flex items-center gap-2">
+              <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 to-rose-500 text-white text-xs font-black flex items-center justify-center">📸</div>
+              <div>
+                <p class="text-xs font-black text-slate-900">keinavi_hakodate_log</p>
+                <p id="summary-sub-meta" class="text-[10px] text-slate-500">Hakodate • 4 Checkpoints Cleared</p>
+              </div>
+            </div>
+            <span class="text-[10px] font-black bg-slate-900 text-amber-400 px-2 py-0.5 rounded">1:1 POST</span>
+          </div>
+
+          <!-- 1:1 アスペクト比まとめキャンバスプレビュー -->
+          <div class="w-full aspect-square bg-slate-900">
+            <canvas id="summary-insta-canvas" width="600" height="600" class="w-full h-full object-cover"></canvas>
+          </div>
+
+          <div class="p-3 bg-slate-50 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-600 font-bold">1:1 スクエア画像（600×600 PNG）</span>
+            <button onclick="downloadInstagramSummaryPng()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-black px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5">
+              <span>⬇️ 1:1画像を保存 (PNG)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 個別撮影カード一覧 -->
+        <div id="summary-individual-list" class="space-y-3"></div>
+
+        <button onclick="restartNewCourse()" class="w-full bg-teal-700 hover:bg-teal-600 text-white font-black py-3.5 rounded-2xl shadow text-xs">
+          別の観光コースで遊ぶ
+        </button>
+      </section>
+
+      <!-- *******************************************************************
+           HELP MODAL: 救済ヘルプ（正解ルート全体地図オーバーレイ）
+           ******************************************************************* -->
+      <div id="help-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-[420px] rounded-3xl overflow-hidden shadow-2xl border border-slate-200">
+          <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-black text-amber-400">🆘 救済ヘルプ：正解ルート表示</h3>
+              <p class="text-[11px] text-slate-300">現在地（青丸）から次の目標地点（赤ピン）への道順</p>
+            </div>
+            <button onclick="closeHelpOverlay()" class="w-8 h-8 rounded-full bg-slate-800 text-white font-bold">✕</button>
+          </div>
+          <div class="p-3 space-y-2.5">
+            <div class="w-full aspect-square max-h-[290px] mx-auto rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+              <canvas id="help-map-canvas" width="440" height="440" class="w-full h-full object-cover"></canvas>
+            </div>
+            <button onclick="closeHelpOverlay()" class="w-full bg-slate-900 text-white font-black py-3 rounded-xl text-xs">
+              地図を閉じて景色探しに戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         RIGHT COLUMN: 仮想観光マップ＆移動シミュレーター (7カラム)
+         ===================================================================== -->
+    <div id="sim-panel" class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-4 text-white shadow-2xl space-y-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span class="text-[10px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 px-2.5 py-0.5 rounded-full">
+            INTERACTIVE VIRTUAL TOWN MAP
+          </span>
+          <h2 class="text-base font-black text-white mt-0.5">仮想観光マップ ＆ 移動シミュレーター</h2>
+        </div>
+
+        <!-- リアルタイム距離・座標HUD -->
+        <div class="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl text-xs">
+          <div>
+            <span class="text-[10px] text-slate-400 block">目標CPまでの距離</span>
+            <span id="sim-dist-hud" class="font-mono font-black text-amber-400">-- m</span>
+          </div>
+          <div class="h-6 w-px bg-slate-800"></div>
+          <div>
+            <span class="text-[10px] text-slate-400 block">判定ステータス</span>
+            <span id="sim-zone-hud" class="font-bold text-slate-300">ルート設定中</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2D仮想マップキャンバス -->
+      <div class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden border-2 border-slate-700 bg-slate-950 shadow-inner">
+        <canvas id="virtual-world-canvas" width="720" height="540" class="w-full h-full object-contain cursor-pointer"></canvas>
+
+        <!-- マップ凡例オーバーレイ -->
+        <div class="absolute bottom-2.5 left-2.5 bg-slate-950/85 backdrop-blur-sm border border-slate-800 px-3 py-1.5 rounded-xl text-[10px] text-slate-300 flex flex-wrap items-center gap-3">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>現在地 (クリックで移動)</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>次の目標CP (±20m圏)</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>撮影済みCP</span>
+        </div>
+      </div>
+
+      <!-- 移動コントロールバー（ワンクリック検証ボタン ＋ 十字キー） -->
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center bg-slate-950/90 border border-slate-800 p-3 rounded-2xl">
+        <!-- クイックアクションボタン群 -->
+        <div class="sm:col-span-7 grid grid-cols-2 gap-2">
+          <button onclick="simStepAlongRoute()" class="bg-teal-600 hover:bg-teal-500 text-white font-black py-2.5 px-3 rounded-xl text-xs shadow flex items-center justify-center gap-1.5 transition">
+            <span>👣 ルートに沿って一歩進む</span>
+          </button>
+          <button onclick="simJumpNearCheckpoint()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 px-3 rounded-xl text-xs shadow flex items-center justify-center gap-1.5 transition">
+            <span>🎯 目標CPの±20m圏内へ移動</span>
+          </button>
+          <button onclick="simWrongTurn()" class="bg-rose-600 hover:bg-rose-500 text-white font-black py-2.5 px-3 rounded-xl text-xs shadow flex items-center justify-center gap-1.5 transition">
+            <span>⚠️ 道を間違える (自動リルート)</span>
+          </button>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 flex flex-col justify-center text-[10px] text-slate-400">
+            <span>操作ヒント:</span>
+            <span class="text-slate-200 font-bold">マップクリック / 矢印キーでも移動可</span>
+          </div>
+        </div>
+
+        <!-- 十字キー（D-Pad） -->
+        <div class="sm:col-span-5 flex items-center justify-center">
+          <div class="grid grid-cols-3 gap-1.5 w-36">
+            <div></div>
+            <button onclick="moveUserByDelta(0, -18)" class="bg-slate-800 hover:bg-slate-700 active:bg-amber-500 active:text-slate-950 text-white font-black py-2 rounded-lg text-xs">▲</button>
+            <div></div>
+            <button onclick="moveUserByDelta(-18, 0)" class="bg-slate-800 hover:bg-slate-700 active:bg-amber-500 active:text-slate-950 text-white font-black py-2 rounded-lg text-xs">◀</button>
+            <div class="bg-slate-900 border border-slate-800 rounded-lg flex items-center justify-center text-[10px] text-slate-400 font-bold">歩行</div>
+            <button onclick="moveUserByDelta(18, 0)" class="bg-slate-800 hover:bg-slate-700 active:bg-amber-500 active:text-slate-950 text-white font-black py-2 rounded-lg text-xs">▶</button>
+            <div></div>
+            <button onclick="moveUserByDelta(0, 18)" class="bg-slate-800 hover:bg-slate-700 active:bg-amber-500 active:text-slate-950 text-white font-black py-2 rounded-lg text-xs">▼</button>
+            <div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 仮想都市マップデータ定義（函館風ポートタウン：720 x 540 座標系）
+    //    仮想座標 (x, y) を実際の緯度経度 (41.7687, 140.7288付近) にマッピング
+    // =========================================================================
+    const WORLD_W = 720;
+    const WORLD_H = 540;
+    // 基準緯度経度（1px ≒ 約1.35m となるようスケーリング → マップ全体で約970m×730mの観光エリア）
+    const ORIGIN_LAT = 41.7725;
+    const ORIGIN_LNG = 140.7180;
+    const DEG_PER_PX_LAT = -0.0000122; // 南向きに緯度減少（約1.35m/px）
+    const DEG_PER_PX_LNG = 0.0000163;  // 東向きに経度増加（約1.35m/px）
+
+    function xyToLatLng(x, y) {
+      return {
+        lat: ORIGIN_LAT + y * DEG_PER_PX_LAT,
+        lng: ORIGIN_LNG + x * DEG_PER_PX_LNG
+      };
+    }
+
+    // 仮想道路ネットワークのノード（交差点・観光名所）
+    const MAP_NODES = {
+      station:   { id: "station",   name: "JR函館駅前",         x: 340, y: 90,  theme: "station",   landmark: true },
+      asaichi:   { id: "asaichi",   name: "函館朝市通り",       x: 250, y: 150, theme: "market",    landmark: true },
+      bay_north: { id: "bay_north", name: "ベイエリア北プロムナード", x: 180, y: 230, theme: "harbor", landmark: false },
+      brick:     { id: "brick",     name: "金森赤レンガ倉庫",   x: 150, y: 320, theme: "brick",     landmark: true },
+      meiji:     { id: "meiji",     name: "はこだて明治館",     x: 260, y: 270, theme: "clock",     landmark: true },
+      juji:      { id: "juji",      name: "十字街レトロ電停",   x: 270, y: 360, theme: "tram",      landmark: true },
+      hachiman:  { id: "hachiman",  name: "八幡坂ビューポイント", x: 170, y: 430, theme: "slope",   landmark: true },
+      church:    { id: "church",    name: "元町ハリストス正教会", x: 260, y: 460, theme: "church",  landmark: true },
+      ropeway:   { id: "ropeway",   name: "函館山ロープウェイ山麓", x: 360, y: 470, theme: "mountain", landmark: true },
+      central:   { id: "central",   name: "大門・中央通り",     x: 450, y: 140, theme: "avenue",    landmark: false },
+      park_west: { id: "park_west", name: "五稜郭公園西口",     x: 540, y: 200, theme: "park",      landmark: false },
+      goryokaku: { id: "goryokaku", name: "五稜郭タワー・星形城郭", x: 610, y: 140, theme: "starfort", landmark: true },
+      yunokawa:  { id: "yunokawa",  name: "湯の川温泉・足湯広場", x: 620, y: 340, theme: "onsen",   landmark: true },
+      coastal:   { id: "coastal",   name: "大森浜海岸通り",     x: 490, y: 390, theme: "coast",     landmark: true },
+      mid_town:  { id: "mid_town",  name: "松風町アーケード",   x: 420, y: 260, theme: "arcade",    landmark: false }
+    };
+
+    // 双方向道路エッジ
+    const MAP_EDGES = [
+      ["station", "asaichi"],
+      ["station", "central"],
+      ["station", "meiji"],
+      ["asaichi", "bay_north"],
+      ["asaichi", "meiji"],
+      ["bay_north", "brick"],
+      ["brick", "meiji"],
+      ["brick", "hachiman"],
+      ["meiji", "juji"],
+      ["meiji", "mid_town"],
+      ["juji", "hachiman"],
+      ["juji", "church"],
+      ["hachiman", "church"],
+      ["church", "ropeway"],
+      ["juji", "coastal"],
+      ["central", "mid_town"],
+      ["central", "park_west"],
+      ["park_west", "goryokaku"],
+      ["park_west", "mid_town"],
+      ["park_west", "yunokawa"],
+      ["mid_town", "coastal"],
+      ["coastal", "yunokawa"],
+      ["coastal", "ropeway"]
+    ];
+
+    const PRESET_COURSES = {
+      course_brick: {
+        title: "赤レンガ倉庫コース（函館駅 → ベイエリア）",
+        startId: "station",
+        endId: "brick"
+      },
+      course_slope: {
+        title: "八幡坂・元町コース（ベイエリア → 元町教会群）",
+        startId: "brick",
+        endId: "church"
+      },
+      course_goryokaku: {
+        title: "五稜郭・湯の川コース（函館駅 → 五稜郭タワー）",
+        startId: "station",
+        endId: "goryokaku"
+      }
+    };
+
+    // =========================================================================
+    // 2. アプリケーション状態
+    // =========================================================================
+    const state = {
+      presetKey: "course_brick",
+      startNodeId: "station",
+      endNodeId: "brick",
+      intervalMeters: 150,
+      routePoints: [],       // [{ x, y, lat, lng, theme, name }]
+      checkpoints: [],       // 等間隔配置されたチェックポイント配列
+      currentCpIdx: 0,
+      userPos: { x: 340, y: 90, lat: 0, lng: 0 },
+      userHeading: 210,      // 進行方向角度 (0=北, 90=東, 180=南, 270=西)
+      walkHistory: [],       // 実際に歩いた軌跡 [{x, y}]
+      helpCount: 0,
+      screen: "setup",       // setup | standby | camera | cleared | summary
+      cameraSource: "virtual",
+      alwaysPeek: false,
+      holdPeek: false,
+      overlayOpacity: 0.45,
+      mobilenetModel: null,
+      targetEmbedding: null,
+      webcamStream: null,
+      clearedTimerId: null,
+      overviewTimerId: null
+    };
+
+    // =========================================================================
+    // 3. 初期化処理
+    // =========================================================================
+    window.onload = () => {
+      const startLL = xyToLatLng(MAP_NODES.station.x, MAP_NODES.station.y);
+      state.userPos = { x: MAP_NODES.station.x, y: MAP_NODES.station.y, lat: startLL.lat, lng: startLL.lng };
+
+      buildRouteAndCheckpoints();
+      setupCanvasInteractions();
+      setupKeyboardControls();
+      renderVirtualWorldMap();
+      loadMobileNetAsync();
+    };
+
+    async function loadMobileNetAsync() {
+      const dot = document.getElementById("ai-status-dot");
+      const txt = document.getElementById("ai-status-text");
+      try {
+        state.mobilenetModel = await mobilenet.load({ version: 2, alpha: 1.0 });
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        txt.textContent = "MobileNet AI 準備完了";
+      } catch (err) {
+        console.warn("MobileNet CDN fallback:", err);
+        dot.className = "w-2 h-2 rounded-full bg-sky-400";
+        txt.textContent = "AI特徴ベクトル(内蔵エンジン)";
+      }
+    }
+
+    // =========================================================================
+    // 4. 測地計算（ハバーサイン公式 & 方位角）
+    // =========================================================================
+    function haversineDistance(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function calculateBearing(lat1, lng1, lat2, lng2) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const toDeg = (r) => (r * 180) / Math.PI;
+      const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function bearingToLabel(deg) {
+      const labels = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
+      return labels[Math.round(deg / 45) % 8];
+    }
+
+    // =========================================================================
+    // 5. ダイクストラ最短経路探索 & 等間隔チェックポイント生成
+    // =========================================================================
+    function findNearestNodeId(x, y) {
+      let bestId = "station";
+      let bestD = Infinity;
+      Object.values(MAP_NODES).forEach((node) => {
+        const d = Math.hypot(node.x - x, node.y - y);
+        if (d < bestD) {
+          bestD = d;
+          bestId = node.id;
+        }
+      });
+      return bestId;
+    }
+
+    function computeDijkstraPath(startId, endId) {
+      const dist = {};
+      const prev = {};
+      const unvisited = new Set(Object.keys(MAP_NODES));
+
+      unvisited.forEach((id) => {
+        dist[id] = Infinity;
+        prev[id] = null;
+      });
+      dist[startId] = 0;
+
+      while (unvisited.size > 0) {
+        let u = null;
+        unvisited.forEach((id) => {
+          if (u === null || dist[id] < dist[u]) u = id;
+        });
+        if (u === null || u === endId) break;
+        unvisited.delete(u);
+
+        MAP_EDGES.forEach(([a, b]) => {
+          const neighbor = a === u ? b : b === u ? a : null;
+          if (neighbor && unvisited.has(neighbor)) {
+            const w = Math.hypot(MAP_NODES[a].x - MAP_NODES[b].x, MAP_NODES[a].y - MAP_NODES[b].y);
+            const alt = dist[u] + w;
+            if (alt < dist[neighbor]) {
+              dist[neighbor] = alt;
+              prev[neighbor] = u;
+            }
+          }
+        });
+      }
+
+      const pathNodes = [];
+      let curr = endId;
+      while (curr) {
+        pathNodes.unshift(MAP_NODES[curr]);
+        curr = prev[curr];
+      }
+      return pathNodes.length > 0 ? pathNodes : [MAP_NODES[startId], MAP_NODES[endId]];
+    }
+
+    function buildRouteAndCheckpoints(customStartPoint = null) {
+      const startNode = MAP_NODES[state.startNodeId];
+      const endNode = MAP_NODES[state.endNodeId];
+      const nodePath = computeDijkstraPath(startNode.id, endNode.id);
+
+      const pts = [];
+      if (customStartPoint) {
+        const ll = xyToLatLng(customStartPoint.x, customStartPoint.y);
+        pts.push({
+          x: customStartPoint.x,
+          y: customStartPoint.y,
+          lat: ll.lat,
+          lng: ll.lng,
+          theme: startNode.theme,
+          name: "リルート現在地"
+        });
+      }
+
+      nodePath.forEach((n) => {
+        const ll = xyToLatLng(n.x, n.y);
+        pts.push({
+          x: n.x,
+          y: n.y,
+          lat: ll.lat,
+          lng: ll.lng,
+          theme: n.theme,
+          name: n.name
+        });
+      });
+
+      state.routePoints = pts;
+      state.checkpoints = generateEquidistantCheckpoints(pts, state.intervalMeters, endNode);
+
+      if (!customStartPoint) {
+        const s = pts[0];
+        state.userPos = { x: s.x, y: s.y, lat: s.lat, lng: s.lng };
+        if (state.checkpoints[0]) {
+          state.userHeading = Math.round(calculateBearing(s.lat, s.lng, state.checkpoints[0].lat, state.checkpoints[0].lng));
+        }
+      }
+
+      updateSetupPreviewList();
+      updateAllHudDisplays();
+      renderVirtualWorldMap();
+    }
+
+    function generateEquidistantCheckpoints(pts, intervalM, endNode) {
+      const cps = [];
+      let accDist = 0;
+      let nextTarget = intervalM;
+      let idx = 1;
+
+      for (let i = 1; i < pts.length; i++) {
+        const p1 = pts[i - 1];
+        const p2 = pts[i];
+        const segM = haversineDistance(p1.lat, p1.lng, p2.lat, p2.lng);
+
+        while (accDist + segM >= nextTarget) {
+          const remain = nextTarget - accDist;
+          const t = segM > 0 ? remain / segM : 0;
+          const cx = p1.x + (p2.x - p1.x) * t;
+          const cy = p1.y + (p2.y - p1.y) * t;
+          const ll = xyToLatLng(cx, cy);
+          const heading = Math.round(calculateBearing(p1.lat, p1.lng, p2.lat, p2.lng));
+          const nearest = MAP_NODES[findNearestNodeId(cx, cy)];
+
+          cps.push({
+            id: `cp_${idx}`,
+            index: idx,
+            name: `CP${idx}: ${nearest.name}付近`,
+            x: cx,
+            y: cy,
+            lat: ll.lat,
+            lng: ll.lng,
+            heading,
+            theme: nearest.theme,
+            seed: idx * 37,
+            completed: false,
+            referenceDataUrl: null,
+            capturedDataUrl: null,
+            gpsDist: null,
+            aiScore: null,
+            clearedTime: null
+          });
+
+          idx++;
+          nextTarget += intervalM;
+        }
+        accDist += segM;
+      }
+
+      // 最終目的地を必ず最後のチェックポイントとして追加
+      const last = pts[pts.length - 1];
+      const prev = pts[Math.max(0, pts.length - 2)];
+      const finalHeading = Math.round(calculateBearing(prev.lat, prev.lng, last.lat, last.lng));
+      const finalLL = xyToLatLng(endNode.x, endNode.y);
+
+      // 直前のCPと近すぎる場合は置き換え、そうでなければ追加
+      if (cps.length > 0 && haversineDistance(cps[cps.length - 1].lat, cps[cps.length - 1].lng, finalLL.lat, finalLL.lng) < 45) {
+        cps[cps.length - 1].name = `GOAL: ${endNode.name}`;
+        cps[cps.length - 1].x = endNode.x;
+        cps[cps.length - 1].y = endNode.y;
+        cps[cps.length - 1].lat = finalLL.lat;
+        cps[cps.length - 1].lng = finalLL.lng;
+        cps[cps.length - 1].theme = endNode.theme;
+      } else {
+        cps.push({
+          id: `cp_${idx}`,
+          index: idx,
+          name: `GOAL: ${endNode.name}`,
+          x: endNode.x,
+          y: endNode.y,
+          lat: finalLL.lat,
+          lng: finalLL.lng,
+          heading: finalHeading,
+          theme: endNode.theme,
+          seed: idx * 53,
+          completed: false,
+          referenceDataUrl: null,
+          capturedDataUrl: null,
+          gpsDist: null,
+          aiScore: null,
+          clearedTime: null
+        });
+      }
+
+      // 各CPの見本景色画像を事前生成
+      cps.forEach((cp) => {
+        cp.referenceDataUrl = renderLandmarkSceneDataUrl(cp.theme, cp.name, cp.seed, false);
+      });
+
+      return cps;
+    }
+
+    function updateSetupPreviewList() {
+      const totalM = Math.round(
+        state.routePoints.reduce((sum, p, i) => (i === 0 ? 0 : sum + haversineDistance(state.routePoints[i - 1].lat, state.routePoints[i - 1].lng, p.lat, p.lng)), 0)
+      );
+      document.getElementById("setup-summary-badge").textContent = `総距離 約${totalM}m / ${state.checkpoints.length}地点`;
+
+      const listEl = document.getElementById("setup-cp-list");
+      listEl.innerHTML = state.checkpoints.map((cp, i) => {
+        const isGoal = i === state.checkpoints.length - 1;
+        return `
+          <div class="flex items-center justify-between bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full ${isGoal ? "bg-rose-600" : "bg-amber-500"} text-white font-black text-[10px] flex items-center justify-center">
+                ${i + 1}
+              </span>
+              <span class="font-bold text-slate-800">${cp.name}</span>
+            </div>
+            <span class="text-[10px] font-mono text-slate-500">${bearingToLabel(cp.heading)}向き</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function onSelectPreset() {
+      const val = document.getElementById("select-preset").value;
+      state.presetKey = val;
+      if (val !== "custom" && PRESET_COURSES[val]) {
+        state.startNodeId = PRESET_COURSES[val].startId;
+        state.endNodeId = PRESET_COURSES[val].endId;
+        buildRouteAndCheckpoints();
+      }
+    }
+
+    function setIntervalMeters(m) {
+      state.intervalMeters = m;
+      document.getElementById("setup-interval-text").textContent = `${m}m ごと`;
+      document.querySelectorAll(".int-btn").forEach((b) => {
+        b.className = "int-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-600";
+      });
+      const active = document.getElementById(`btn-int-${m}`);
+      if (active) active.className = "int-btn py-2 rounded-xl text-xs font-bold border-2 border-teal-600 bg-teal-50 text-teal-800";
+      buildRouteAndCheckpoints();
+    }
+
+    // =========================================================================
+    // 6. 観光名所ごとの高精細プロシージャル景色イラスト生成（480x480）
+    //    ※ 仮想カメラモードでも距離・位置に応じてアングルや倍率が変化！
+    // =========================================================================
+    function renderLandmarkSceneDataUrl(theme, labelText, seed = 1, isLiveCamera = false, offsetDistM = 0) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 480;
+      const ctx = canvas.getContext("2d");
+
+      // ライブカメラ撮影時は現実のカメラらしく若干のズーム・色温度変化を加える
+      ctx.save();
+      if (isLiveCamera) {
+        const scale = Math.max(0.72, Math.min(1.15, 1.04 - offsetDistM * 0.0025));
+        const shiftX = ((seed % 7) - 3) * 3;
+        ctx.translate(240 + shiftX, 240);
+        ctx.scale(scale, scale);
+        ctx.translate(-240, -240);
+      }
+
+      // 共通：空のグラデーション
+      const sky = ctx.createLinearGradient(0, 0, 0, 290);
+      if (theme === "brick" || theme === "harbor") {
+        sky.addColorStop(0, "#0284c7");
+        sky.addColorStop(1, "#bae6fd");
+      } else if (theme === "slope" || theme === "church") {
+        sky.addColorStop(0, "#1d4ed8");
+        sky.addColorStop(1, "#dbeafe");
+      } else if (theme === "starfort" || theme === "park") {
+        sky.addColorStop(0, "#0369a1");
+        sky.addColorStop(1, "#fef08a");
+      } else if (theme === "onsen" || theme === "coast") {
+        sky.addColorStop(0, "#ea580c");
+        sky.addColorStop(0, "#f97316");
+        sky.addColorStop(1, "#fde68a");
+      } else {
+        sky.addColorStop(0, "#0f766e");
+        sky.addColorStop(1, "#ccfbf1");
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(-40, -40, 560, 560);
+
+      // 雲
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      const cloudX = 110 + (seed % 90);
+      ctx.beginPath();
+      ctx.arc(cloudX, 82, 26, 0, Math.PI * 2);
+      ctx.arc(cloudX + 28, 76, 32, 0, Math.PI * 2);
+      ctx.arc(cloudX + 60, 84, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // テーマ別ランドマーク描画
+      if (theme === "brick" || theme === "harbor") {
+        // 赤レンガ倉庫 ＆ 函館ベイ運河
+        ctx.fillStyle = "#0ea5e9";
+        ctx.fillRect(0, 275, 480, 55);
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(0, 330, 480, 150);
+
+        ctx.fillStyle = "#991b1b";
+        ctx.fillRect(60, 165, 360, 165);
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.moveTo(50, 165);
+        ctx.lineTo(240, 100);
+        ctx.lineTo(430, 165);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#fef3c7";
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < 4; c++) {
+            ctx.fillRect(96 + c * 78, 190 + r * 62, 36, 40);
+          }
+        }
+        ctx.fillStyle = "#15803d";
+        ctx.beginPath();
+        ctx.arc(85, 290, 34, 0, Math.PI * 2);
+        ctx.arc(395, 285, 40, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme === "slope" || theme === "mountain") {
+        // 八幡坂と港の絶景
+        ctx.fillStyle = "#0284c7";
+        ctx.fillRect(0, 195, 480, 90);
+        ctx.fillStyle = "#475569";
+        ctx.beginPath();
+        ctx.moveTo(0, 195);
+        ctx.quadraticCurveTo(180, 145, 480, 185);
+        ctx.lineTo(480, 195);
+        ctx.fill();
+
+        ctx.fillStyle = "#64748b";
+        ctx.beginPath();
+        ctx.moveTo(155, 240);
+        ctx.lineTo(325, 240);
+        ctx.lineTo(455, 480);
+        ctx.lineTo(25, 480);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 4;
+        ctx.setLineDash([16, 14]);
+        ctx.beginPath();
+        ctx.moveTo(240, 245);
+        ctx.lineTo(240, 480);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#166534";
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.arc(85 - i * 14, 250 + i * 45, 20 + i * 6, 0, Math.PI * 2);
+          ctx.arc(395 + i * 14, 250 + i * 45, 20 + i * 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (theme === "church" || theme === "clock") {
+        // 元町教会群・白壁洋館
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(0, 340, 480, 140);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(110, 180, 260, 160);
+        ctx.fillStyle = "#0f766e";
+        ctx.beginPath();
+        ctx.moveTo(180, 180);
+        ctx.lineTo(240, 62);
+        ctx.lineTo(300, 180);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(240, 32);
+        ctx.lineTo(240, 62);
+        ctx.moveTo(226, 44);
+        ctx.lineTo(254, 44);
+        ctx.stroke();
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(145, 218, 38, 62);
+        ctx.fillRect(297, 218, 38, 62);
+        ctx.fillStyle = "#b45309";
+        ctx.fillRect(218, 245, 44, 95);
+      } else if (theme === "starfort" || theme === "park") {
+        // 五稜郭タワー ＆ 桜並木
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(0, 320, 480, 160);
+        ctx.fillStyle = "#0284c7";
+        ctx.fillRect(0, 355, 480, 32); // お堀
+        // タワー塔体
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.moveTo(215, 320);
+        ctx.lineTo(228, 125);
+        ctx.lineTo(252, 125);
+        ctx.lineTo(265, 320);
+        ctx.closePath();
+        ctx.fill();
+        // 星形展望台
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(185, 95, 110, 34);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(193, 102, 94, 18);
+        // 桜の木
+        ctx.fillStyle = "#f472b6";
+        ctx.beginPath();
+        ctx.arc(95, 305, 45, 0, Math.PI * 2);
+        ctx.arc(385, 305, 48, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme === "onsen" || theme === "coast") {
+        // 湯の川温泉・和風旅館と湯けむり
+        ctx.fillStyle = "#57534e";
+        ctx.fillRect(0, 340, 480, 140);
+        ctx.fillStyle = "#78350f";
+        ctx.fillRect(85, 195, 310, 145);
+        ctx.fillStyle = "#1c1917";
+        ctx.beginPath();
+        ctx.moveTo(65, 195);
+        ctx.lineTo(240, 125);
+        ctx.lineTo(415, 195);
+        ctx.closePath();
+        ctx.fill();
+        // 暖かい障子窓
+        ctx.fillStyle = "#fde047";
+        ctx.fillRect(120, 225, 65, 65);
+        ctx.fillRect(295, 225, 65, 65);
+        // 湯けむり
+        ctx.fillStyle = "rgba(255,255,255,0.65)";
+        ctx.beginPath();
+        ctx.arc(165, 155, 24, 0, Math.PI * 2);
+        ctx.arc(185, 130, 30, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 駅・路面電車・街並み通り
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(0, 320, 480, 160);
+        ctx.fillStyle = "#0284c7";
+        ctx.fillRect(90, 155, 300, 165);
+        ctx.fillStyle = "#f8fafc";
+        for (let c = 0; c < 5; c++) {
+          ctx.fillRect(115 + c * 52, 180, 34, 110);
+        }
+        // 路面電車車両
+        ctx.fillStyle = "#15803d";
+        ctx.fillRect(160, 290, 160, 65);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(175, 305, 45, 25);
+        ctx.fillRect(260, 305, 45, 25);
+      }
+
+      ctx.restore();
+
+      // 見本画像のみ下部にラベル透かしを入れる
+      if (!isLiveCamera) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        ctx.fillRect(0, 438, 480, 42);
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 15px sans-serif";
+        ctx.fillText(`HINT VIEW • ${labelText}`, 16, 464);
+      }
+
+      return canvas.toDataURL("image/jpeg", 0.9);
+    }
+
+    // =========================================================================
+    // 7. 画面遷移 & 待機画面ロジック
+    // =========================================================================
+    function switchAppScreen(screenName) {
+      state.screen = screenName;
+      ["setup", "overview", "standby", "camera", "cleared", "summary"].forEach((s) => {
+        document.getElementById(`view-${s}`).classList.add("hidden");
+      });
+      document.getElementById(`view-${screenName}`).classList.remove("hidden");
+
+      const labels = {
+        setup: "STEP 1: 目的地・ルート設定",
+        overview: "STEP 1.5: 全体ルート確認（5秒表示）",
+        standby: "STEP 2: 目標景色ナビ（待機画面）",
+        camera: "STEP 3: 景色撮影・AI/GPS判定",
+        cleared: "STEP 4: クリア！通過ルート確認",
+        summary: "GOAL: 旅記録まとめ（1:1）"
+      };
+      document.getElementById("app-mode-label").textContent = labels[screenName] || "";
+    }
+
+    async function startJourney() {
+      if (state.checkpoints.length === 0) return;
+      state.currentCpIdx = 0;
+      state.helpCount = 0;
+      state.walkHistory = [{ x: state.userPos.x, y: state.userPos.y }];
+      document.getElementById("standby-help-count").textContent = "0回";
+
+      showInitialRouteOverview();
+    }
+
+    function showInitialRouteOverview() {
+      switchAppScreen("overview");
+
+      const courseTitle = state.presetKey === "custom"
+        ? `カスタム散歩（→ ${MAP_NODES[state.endNodeId].name}）`
+        : PRESET_COURSES[state.presetKey].title;
+
+      document.getElementById("overview-course-title").textContent = courseTitle;
+      document.getElementById("overview-cp-count").textContent = `全 ${state.checkpoints.length} 地点`;
+
+      const overviewCanvas = document.getElementById("overview-map-canvas");
+      renderVirtualWorldMap(overviewCanvas, false);
+      renderVirtualWorldMap();
+
+      let remainMs = 5000;
+      const stepMs = 100;
+      document.getElementById("overview-progress-bar").style.width = "100%";
+      document.getElementById("overview-countdown-text").textContent = "5秒後に目標景色ナビへ遷移します";
+
+      if (state.overviewTimerId) clearInterval(state.overviewTimerId);
+      state.overviewTimerId = setInterval(async () => {
+        remainMs -= stepMs;
+        const pct = Math.max(0, (remainMs / 5000) * 100);
+        document.getElementById("overview-progress-bar").style.width = `${pct}%`;
+        document.getElementById("overview-countdown-text").textContent =
+          `${Math.max(1, Math.ceil(remainMs / 1000))}秒後に目標景色ナビへ遷移します`;
+
+        if (remainMs <= 0) {
+          clearInterval(state.overviewTimerId);
+          state.overviewTimerId = null;
+          switchAppScreen("standby");
+          await loadCurrentCheckpointUI();
+          renderVirtualWorldMap();
+        }
+      }, stepMs);
+    }
+
+    async function loadCurrentCheckpointUI() {
+      const cp = state.checkpoints[state.currentCpIdx];
+      if (!cp) {
+        openSummaryScreen();
+        return;
+      }
+
+      // 撮影済みチェック進捗バー描画
+      const stepper = document.getElementById("standby-stepper");
+      stepper.innerHTML = state.checkpoints.map((item, i) => {
+        if (item.completed) {
+          return `<span class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-black">✓ CP${i + 1}</span>`;
+        } else if (i === state.currentCpIdx) {
+          return `<span class="shrink-0 px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black shadow-sm">● CP${i + 1}</span>`;
+        } else {
+          return `<span class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-400 text-[11px] font-bold">CP${i + 1}</span>`;
+        }
+      }).join("");
+
+      document.getElementById("standby-progress-label").textContent = `${state.currentCpIdx + 1} / ${state.checkpoints.length} 地点目`;
+      document.getElementById("standby-cp-title").textContent = cp.name;
+      document.getElementById("standby-bearing-text").textContent = `目標向き: ${bearingToLabel(cp.heading)} (${cp.heading}°)`;
+
+      const refImg = document.getElementById("standby-ref-img");
+      refImg.src = cp.referenceDataUrl;
+      refImg.onload = () => computeTargetEmbedding(refImg);
+
+      updateAllHudDisplays();
+    }
+
+    function replaceReferenceImage(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const cp = state.checkpoints[state.currentCpIdx];
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        cp.referenceDataUrl = e.target.result;
+        const refImg = document.getElementById("standby-ref-img");
+        refImg.src = cp.referenceDataUrl;
+        refImg.onload = () => computeTargetEmbedding(refImg);
+        showToast("見本景色画像を差し替えました");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function updateAllHudDisplays() {
+      const ll = xyToLatLng(state.userPos.x, state.userPos.y);
+      state.userPos.lat = ll.lat;
+      state.userPos.lng = ll.lng;
+      document.getElementById("app-gps-mini").textContent = `${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}`;
+
+      const cp = state.checkpoints[state.currentCpIdx];
+      if (!cp) return;
+
+      const dist = Math.round(haversineDistance(ll.lat, ll.lng, cp.lat, cp.lng));
+      const bearingToTarget = calculateBearing(ll.lat, ll.lng, cp.lat, cp.lng);
+      const relAngle = (bearingToTarget - state.userHeading + 360) % 360;
+
+      // 待機画面HUD
+      document.getElementById("standby-dist-val").textContent = dist;
+      document.getElementById("standby-arrow").style.transform = `rotate(${relAngle}deg)`;
+
+      const zoneBadge = document.getElementById("standby-zone-badge");
+      if (dist <= 20) {
+        zoneBadge.className = "inline-block text-[10px] font-black px-2.5 py-0.5 rounded bg-emerald-500 text-slate-950 animate-pulse";
+        zoneBadge.textContent = "🎯 ±20m圏内到達！撮影OK";
+      } else {
+        zoneBadge.className = "inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300";
+        zoneBadge.textContent = `±20m圏内まであと ${Math.max(0, dist - 20)}m`;
+      }
+
+      // カメラ画面HUD
+      document.getElementById("cam-header-dist").textContent = `距離: ${dist}m`;
+      if (state.screen === "camera" && state.cameraSource === "virtual") {
+        refreshVirtualCameraViewfinder();
+      }
+
+      // 右側シミュレーターHUD
+      document.getElementById("sim-dist-hud").textContent = `${dist} m`;
+      const simZone = document.getElementById("sim-zone-hud");
+      if (dist <= 20) {
+        simZone.className = "font-black text-emerald-400";
+        simZone.textContent = "✅ ±20m 合格圏内";
+      } else {
+        simZone.className = "font-bold text-amber-300";
+        simZone.textContent = `圏外 (あと${dist - 20}m)`;
+      }
+    }
+
+    // =========================================================================
+    // 8. 仮想マップ描画 & インタラクティブ移動・自動リルート判定
+    // =========================================================================
+    function renderVirtualWorldMap(targetCanvas = null, showOnlyPassed = false) {
+      const canvas = targetCanvas || document.getElementById("virtual-world-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width;
+      const H = canvas.height;
+
+      ctx.save();
+      if (W !== WORLD_W || H !== WORLD_H) {
+        ctx.scale(W / WORLD_W, H / WORLD_H);
+      }
+
+      // 1) 陸地ベース背景
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // 2) 海（函館湾＆大森浜）
+      ctx.fillStyle = "#0c4a6e";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(220, 0);
+      ctx.quadraticCurveTo(130, 180, 95, 360);
+      ctx.quadraticCurveTo(115, 460, 220, 540);
+      ctx.lineTo(0, 540);
+      ctx.closePath();
+      ctx.fill();
+
+      // 南東の海岸線
+      ctx.beginPath();
+      ctx.moveTo(410, 540);
+      ctx.quadraticCurveTo(530, 440, 720, 410);
+      ctx.lineTo(720, 540);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3) 五稜郭（星形城郭シルエット）
+      drawStarFortress(ctx, 610, 140, 38);
+
+      // 4) 緑地・公園エリア
+      ctx.fillStyle = "rgba(20, 83, 45, 0.45)";
+      ctx.beginPath();
+      ctx.arc(280, 465, 58, 0, Math.PI * 2); // 元町・函館山麓緑地
+      ctx.fill();
+
+      // 5) 全道路ネットワーク描画
+      ctx.lineCap = "round";
+      MAP_EDGES.forEach(([aId, bId]) => {
+        const a = MAP_NODES[aId];
+        const b = MAP_NODES[bId];
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+
+      // 6) 計画ルート描画
+      if (state.routePoints.length > 1) {
+        // 未通過ルート（点線またはシアン線）
+        ctx.strokeStyle = showOnlyPassed ? "#94a3b8" : "#38bdf8";
+        ctx.lineWidth = 6;
+        if (showOnlyPassed) ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        state.routePoints.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 通過済みルート（エメラルドグリーン実線）
+        if (state.walkHistory.length > 1) {
+          ctx.strokeStyle = "#10b981";
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          state.walkHistory.forEach((p, idx) => {
+            if (idx === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.stroke();
+        }
+      }
+
+      // 7) 道路ノード・観光名所ラベル
+      Object.values(MAP_NODES).forEach((node) => {
+        ctx.fillStyle = node.landmark ? "#cbd5e1" : "#64748b";
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.landmark ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (node.landmark) {
+          ctx.fillStyle = "rgba(248, 250, 252, 0.85)";
+          ctx.font = "bold 11px 'Noto Sans JP', sans-serif";
+          ctx.fillText(node.name, node.x + 8, node.y - 6);
+        }
+      });
+
+      // 8) 等間隔チェックポイント描画
+      state.checkpoints.forEach((cp, idx) => {
+        const isCurrent = idx === state.currentCpIdx && state.screen !== "setup";
+        const isGoal = idx === state.checkpoints.length - 1;
+
+        // 現在の目標CPには ±20m 判定サークルを描画（20m ≒ 約15px）
+        if (isCurrent) {
+          ctx.fillStyle = "rgba(251, 191, 36, 0.22)";
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cp.x, cp.y, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // ピン本体
+        ctx.fillStyle = cp.completed ? "#10b981" : isCurrent ? "#f59e0b" : isGoal ? "#e11d48" : "#64748b";
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y, isCurrent ? 11 : 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(cp.completed ? "✓" : `${idx + 1}`, cp.x, cp.y);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+      });
+
+      // 9) クリア直後地図では「次に進む方向の矢印」を大きく表示
+      if (showOnlyPassed && state.checkpoints[state.currentCpIdx + 1]) {
+        const nextCp = state.checkpoints[state.currentCpIdx + 1];
+        const angle = Math.atan2(nextCp.y - state.userPos.y, nextCp.x - state.userPos.x);
+        ctx.save();
+        ctx.translate(state.userPos.x, state.userPos.y);
+        ctx.rotate(angle);
+        ctx.strokeStyle = "#f59e0b";
+        ctx.fillStyle = "#f59e0b";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(16, 0);
+        ctx.lineTo(46, 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(54, 0);
+        ctx.lineTo(40, -8);
+        ctx.lineTo(40, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 10) 現在地マーカー（方向コーン付き）
+      const rad = ((state.userHeading - 90) * Math.PI) / 180;
+      ctx.save();
+      ctx.translate(state.userPos.x, state.userPos.y);
+      ctx.rotate(rad);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(28, -12);
+      ctx.lineTo(28, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(state.userPos.x, state.userPos.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawStarFortress(ctx, cx, cy, outerR) {
+      ctx.fillStyle = "rgba(14, 165, 233, 0.35)";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : outerR * 0.48;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 仮想マップのクリック操作（設定画面では目的地変更、案内中は歩行移動）
+    function setupCanvasInteractions() {
+      const canvas = document.getElementById("virtual-world-canvas");
+      canvas.addEventListener("click", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * WORLD_W;
+        const y = ((e.clientY - rect.top) / rect.height) * WORLD_H;
+
+        if (state.screen === "setup") {
+          const nearestId = findNearestNodeId(x, y);
+          state.endNodeId = nearestId;
+          document.getElementById("select-preset").value = "custom";
+          state.presetKey = "custom";
+          buildRouteAndCheckpoints();
+          showToast(`目的地を「${MAP_NODES[nearestId].name}」に設定しました`);
+        } else {
+          moveUserToPoint(x, y, true);
+        }
+      });
+    }
+
+    function setupKeyboardControls() {
+      window.addEventListener("keydown", (e) => {
+        if (state.screen === "setup") return;
+        if (e.key === "ArrowUp") { e.preventDefault(); moveUserByDelta(0, -16); }
+        if (e.key === "ArrowDown") { e.preventDefault(); moveUserByDelta(0, 16); }
+        if (e.key === "ArrowLeft") { e.preventDefault(); moveUserByDelta(-16, 0); }
+        if (e.key === "ArrowRight") { e.preventDefault(); moveUserByDelta(16, 0); }
+      });
+    }
+
+    function moveUserByDelta(dx, dy) {
+      if (state.screen === "setup") {
+        showToast("先に「このルートで案内スタート」を押してください");
+        return;
+      }
+      const nx = Math.max(20, Math.min(WORLD_W - 20, state.userPos.x + dx));
+      const ny = Math.max(20, Math.min(WORLD_H - 20, state.userPos.y + dy));
+      moveUserToPoint(nx, ny, true);
+    }
+
+    function moveUserToPoint(nx, ny, checkDeviation = true) {
+      const prevLL = xyToLatLng(state.userPos.x, state.userPos.y);
+      const nextLL = xyToLatLng(nx, ny);
+      if (Math.hypot(nx - state.userPos.x, ny - state.userPos.y) > 1) {
+        state.userHeading = Math.round(calculateBearing(prevLL.lat, prevLL.lng, nextLL.lat, nextLL.lng));
+      }
+
+      state.userPos = { x: nx, y: ny, lat: nextLL.lat, lng: nextLL.lng };
+      state.walkHistory.push({ x: nx, y: ny });
+
+      // ルート逸脱検知（ルート線分から 38m 以上離れた場合、自動で新ルート再作成）
+      if (checkDeviation && state.routePoints.length > 1) {
+        const offMeters = minDistanceToRouteMeters(nx, ny, state.routePoints);
+        if (offMeters > 38) {
+          triggerAutoReroute(nx, ny);
+          return;
+        }
+      }
+
+      updateAllHudDisplays();
+      renderVirtualWorldMap();
+    }
+
+    function minDistanceToRouteMeters(x, y, pts) {
+      const userLL = xyToLatLng(x, y);
+      let minM = Infinity;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        // 線分AB上の最近接点
+        const abx = b.x - a.x;
+        const aby = b.y - a.y;
+        const lenSq = abx * abx + aby * aby;
+        const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * abx + (y - a.y) * aby) / lenSq));
+        const projX = a.x + t * abx;
+        const projY = a.y + t * aby;
+        const projLL = xyToLatLng(projX, projY);
+        const d = haversineDistance(userLL.lat, userLL.lng, projLL.lat, projLL.lng);
+        if (d < minM) minM = d;
+      }
+      return minM;
+    }
+
+    // 自動ルート再検索（道を間違えた場合）
+    function triggerAutoReroute(currX, currY) {
+      showToast("⚠️ ルートを外れました！現在地から新しいルートとチェックポイントを自動再作成します");
+      const nearestNodeId = findNearestNodeId(currX, currY);
+      state.startNodeId = nearestNodeId;
+
+      const completedCps = state.checkpoints.slice(0, state.currentCpIdx);
+      buildRouteAndCheckpoints({ x: currX, y: currY });
+
+      // 既にクリア済みのチェックポイントを保持しつつ後ろに新ルートCPを連結
+      const merged = [...completedCps, ...state.checkpoints].map((cp, i) => ({
+        ...cp,
+        id: `cp_${i + 1}`,
+        index: i + 1,
+        name: i === completedCps.length + state.checkpoints.length - 1
+          ? `GOAL: ${MAP_NODES[state.endNodeId].name}`
+          : `CP${i + 1}: ${cp.name.replace(/^(CP\d+|GOAL):\s*/, "")}`
+      }));
+
+      state.checkpoints = merged;
+      state.currentCpIdx = completedCps.length;
+      if (state.screen === "standby" || state.screen === "camera") {
+        loadCurrentCheckpointUI();
+      }
+      renderVirtualWorldMap();
+    }
+
+    // シミュレーター便利ボタン：「ルートに沿って一歩進む」
+    function simStepAlongRoute() {
+      if (state.screen === "setup") {
+        showToast("先に「このルートで案内スタート」を押してください");
+        return;
+      }
+      const cp = state.checkpoints[state.currentCpIdx];
+      if (!cp) return;
+      const dx = cp.x - state.userPos.x;
+      const dy = cp.y - state.userPos.y;
+      const distPx = Math.hypot(dx, dy);
+      if (distPx < 5) {
+        showToast("すでに目標チェックポイントの真上に到着しています！");
+        return;
+      }
+      const stepPx = Math.min(distPx, 24);
+      moveUserToPoint(state.userPos.x + (dx / distPx) * stepPx, state.userPos.y + (dy / distPx) * stepPx, false);
+    }
+
+    // シミュレーター便利ボタン：「目標CPの±20m圏内へ移動」
+    function simJumpNearCheckpoint() {
+      if (state.screen === "setup") {
+        showToast("先に「このルートで案内スタート」を押してください");
+        return;
+      }
+      const cp = state.checkpoints[state.currentCpIdx];
+      if (!cp) return;
+      // 目標CPから約6px（≒8m）手前に配置
+      moveUserToPoint(cp.x - 5, cp.y - 4, false);
+      showToast(`🎯 ${cp.name} の±20m合格圏内へ移動しました！`);
+    }
+
+    // シミュレーター便利ボタン：「道を間違える（自動ルート変更テスト）」
+    function simWrongTurn() {
+      if (state.screen === "setup") {
+        showToast("先に「このルートで案内スタート」を押してください");
+        return;
+      }
+      // 現在のルートから約65m離れた方向へ移動させて自動リルートを発動
+      const wrongX = Math.min(WORLD_W - 40, state.userPos.x + 55);
+      const wrongY = Math.max(40, state.userPos.y - 35);
+      moveUserToPoint(wrongX, wrongY, true);
+    }
+
+    // =========================================================================
+    // 9. カメラ撮影画面 & 透過オーバーレイ制御
+    // =========================================================================
+    function enterCameraView() {
+      const cp = state.checkpoints[state.currentCpIdx];
+      if (!cp) return;
+
+      switchAppScreen("camera");
+      document.getElementById("cam-header-title").textContent = cp.name;
+      document.getElementById("judgment-card").classList.add("hidden");
+
+      const overlayImg = document.getElementById("cam-overlay-img");
+      overlayImg.src = cp.referenceDataUrl;
+      updateOverlayVisual();
+
+      switchCameraSource("virtual");
+      updateAllHudDisplays();
+    }
+
+    function exitCameraView() {
+      stopWebcamStream();
+      switchAppScreen("standby");
+    }
+
+    async function switchCameraSource(source) {
+      state.cameraSource = source;
+      const btnVirt = document.getElementById("btn-cam-virtual");
+      const btnWeb = document.getElementById("btn-cam-webcam");
+      const virtCanvas = document.getElementById("virtual-cam-canvas");
+      const videoEl = document.getElementById("webcam-video");
+
+      if (source === "virtual") {
+        stopWebcamStream();
+        btnVirt.className = "px-2.5 py-1 rounded-lg font-bold bg-amber-500 text-slate-950";
+        btnWeb.className = "px-2.5 py-1 rounded-lg font-bold bg-slate-800 text-slate-300";
+        virtCanvas.classList.remove("hidden");
+        videoEl.classList.add("hidden");
+        refreshVirtualCameraViewfinder();
+      } else {
+        btnWeb.className = "px-2.5 py-1 rounded-lg font-bold bg-amber-500 text-slate-950";
+        btnVirt.className = "px-2.5 py-1 rounded-lg font-bold bg-slate-800 text-slate-300";
+        try {
+          state.webcamStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 640 } },
+            audio: false
+          });
+          videoEl.srcObject = state.webcamStream;
+          videoEl.classList.remove("hidden");
+          virtCanvas.classList.add("hidden");
+        } catch (err) {
+          showToast("実カメラが利用できない環境のため、仮想カメラに戻します");
+          switchCameraSource("virtual");
+        }
+      }
+    }
+
+    function stopWebcamStream() {
+      if (state.webcamStream) {
+        state.webcamStream.getTracks().forEach((t) => t.stop());
+        state.webcamStream = null;
+      }
+    }
+
+    // 仮想カメラファインダー：現在地と目標CPの距離・最寄り名所に応じてリアルな景色を描画
+    function refreshVirtualCameraViewfinder() {
+      const canvas = document.getElementById("virtual-cam-canvas");
+      const ctx = canvas.getContext("2d");
+      const cp = state.checkpoints[state.currentCpIdx];
+      if (!cp) return;
+
+      const dist = Math.round(haversineDistance(state.userPos.lat, state.userPos.lng, cp.lat, cp.lng));
+      const nearestNode = MAP_NODES[findNearestNodeId(state.userPos.x, state.userPos.y)];
+
+      // ±25m以内なら目標CPの景色が目の前に見え、離れている場合は現在地周辺の別景色が映る
+      const activeTheme = dist <= 25 ? cp.theme : nearestNode.theme;
+      const activeLabel = dist <= 25 ? cp.name : nearestNode.name;
+      const dataUrl = renderLandmarkSceneDataUrl(activeTheme, activeLabel, cp.seed + 11, true, dist);
+
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, 480, 480);
+        // カメラHUDオーバーレイ
+        ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+        ctx.fillRect(14, 14, 240, 26);
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 11px sans-serif";
+        ctx.fillText(`VIRTUAL CAM • 現在地: ${nearestNode.name}`, 22, 31);
+      };
+      img.src = dataUrl;
+    }
+
+    function setHoldPeek(active) {
+      state.holdPeek = active;
+      updateOverlayVisual();
+    }
+
+    function toggleAlwaysPeek(checked) {
+      state.alwaysPeek = checked;
+      updateOverlayVisual();
+    }
+
+    function updateOverlayOpacity(val) {
+      state.overlayOpacity = Number(val) / 100;
+      document.getElementById("cam-overlay-img").style.opacity = state.overlayOpacity;
+    }
+
+    function updateOverlayVisual() {
+      const overlayImg = document.getElementById("cam-overlay-img");
+      const badge = document.getElementById("cam-overlay-badge");
+      if (state.holdPeek || state.alwaysPeek) {
+        overlayImg.classList.remove("hidden");
+        badge.textContent = "👁️ 目標景色の透過オーバーレイ表示中";
+      } else {
+        overlayImg.classList.add("hidden");
+        badge.textContent = "1:1 スクエア枠（長押しで透過ヒント表示）";
+      }
+    }
+
+    // =========================================================================
+    // 10. TensorFlow.js MobileNet AI画像比較 ＋ 緯度経度優先（±20m）正誤判定
+    // =========================================================================
+    async function computeTargetEmbedding(imgEl) {
+      if (state.targetEmbedding) {
+        state.targetEmbedding.dispose();
+        state.targetEmbedding = null;
+      }
+      if (!state.mobilenetModel) return;
+      try {
+        state.targetEmbedding = tf.tidy(() => state.mobilenetModel.infer(imgEl, true));
+      } catch (e) {
+        console.warn("Embedding extract skipped:", e);
+      }
+    }
+
+    async function computeAiSimilarityPercent(capturedCanvas) {
+      const cp = state.checkpoints[state.currentCpIdx];
+      if (state.mobilenetModel) {
+        try {
+          if (!state.targetEmbedding) {
+            const refImg = await loadImg(cp.referenceDataUrl);
+            state.targetEmbedding = tf.tidy(() => state.mobilenetModel.infer(refImg, true));
+          }
+          const cosineVal = tf.tidy(() => {
+            const capEmb = state.mobilenetModel.infer(capturedCanvas, true);
+            const a = state.targetEmbedding.flatten();
+            const b = capEmb.flatten();
+            const dot = tf.sum(tf.mul(a, b));
+            const norm = tf.mul(tf.norm(a), tf.norm(b));
+            return tf.div(dot, norm).dataSync()[0];
+          });
+          // コサイン類似度 (0.35〜0.92) を 0〜100% にマッピング
+          return Math.max(0, Math.min(100, Math.round(((cosineVal - 0.35) / 0.57) * 100)));
+        } catch (err) {
+          console.warn("MobileNet compare fallback:", err);
+        }
+      }
+
+      // フォールバック：構造・色ベクトルコサイン類似度
+      return await computeFallbackVectorSimilarity(cp.referenceDataUrl, capturedCanvas);
+    }
+
+    function loadImg(src) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.src = src;
+      });
+    }
+
+    async function computeFallbackVectorSimilarity(refUrl, capCanvas) {
+      const refImg = await loadImg(refUrl);
+      const getVec = (source) => {
+        const c = document.createElement("canvas");
+        c.width = 16; c.height = 16;
+        c.getContext("2d").drawImage(source, 0, 0, 16, 16);
+        const data = c.getContext("2d").getImageData(0, 0, 16, 16).data;
+        const vec = [];
+        for (let i = 0; i < data.length; i += 4) {
+          vec.push(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255);
+        }
+        return vec;
+      };
+      const v1 = getVec(refImg);
+      const v2 = getVec(capCanvas);
+      let dot = 0, n1 = 0, n2 = 0;
+      for (let i = 0; i < v1.length; i++) {
+        dot += v1[i] * v2[i];
+        n1 += v1[i] * v1[i];
+        n2 += v2[i] * v2[i];
+      }
+      const cos = dot / (Math.sqrt(n1) * Math.sqrt(n2) || 1);
+      return Math.max(0, Math.min(100, Math.round(((cos - 0.65) / 0.35) * 100)));
+    }
+
+    async function executeShutterJudgment() {
+      const sqCanvas = document.createElement("canvas");
+      sqCanvas.width = 480;
+      sqCanvas.height = 480;
+      const ctx = sqCanvas.getContext("2d");
+
+      if (state.cameraSource === "webcam" && state.webcamStream) {
+        const video = document.getElementById("webcam-video");
+        const size = Math.min(video.videoWidth, video.videoHeight);
+        const sx = (video.videoWidth - size) / 2;
+        const sy = (video.videoHeight - size) / 2;
+        ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+      } else {
+        const virtCanvas = document.getElementById("virtual-cam-canvas");
+        ctx.drawImage(virtCanvas, 0, 0, 480, 480);
+      }
+
+      await evaluateCaptureAndLocation(sqCanvas);
+    }
+
+    async function testUploadedPhoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const img = await loadImg(e.target.result);
+        const sqCanvas = document.createElement("canvas");
+        sqCanvas.width = 480;
+        sqCanvas.height = 480;
+        const size = Math.min(img.width, img.height);
+        const sx = (img.width - size) / 2;
+        const sy = (img.height - size) / 2;
+        sqCanvas.getContext("2d").drawImage(img, sx, sy, size, size, 0, 0, 480, 480);
+        await evaluateCaptureAndLocation(sqCanvas);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function evaluateCaptureAndLocation(capturedCanvas) {
+      const cp = state.checkpoints[state.currentCpIdx];
+      const card = document.getElementById("judgment-card");
+      const titleEl = document.getElementById("judgment-title");
+      const gpsEl = document.getElementById("judgment-gps");
+      const aiEl = document.getElementById("judgment-ai");
+      const descEl = document.getElementById("judgment-desc");
+
+      card.classList.remove("hidden");
+      titleEl.className = "font-black text-sm text-amber-400";
+      titleEl.textContent = "⏳ ハバーサイン距離 & MobileNet AI 解析中...";
+
+      const dist = Math.round(haversineDistance(state.userPos.lat, state.userPos.lng, cp.lat, cp.lng));
+      const aiScore = await computeAiSimilarityPercent(capturedCanvas);
+      const isWithin20m = dist <= 20;
+
+      gpsEl.textContent = `${dist} m (${isWithin20m ? "±20m合格" : "圏外"})`;
+      gpsEl.className = `font-black ${isWithin20m ? "text-emerald-400" : "text-rose-400"}`;
+
+      aiEl.textContent = `${aiScore} %`;
+      aiEl.className = `font-black ${aiScore >= 50 ? "text-emerald-400" : "text-amber-400"}`;
+
+      // 緯度経度優先判定（±20m以内が最優先条件）
+      if (isWithin20m && aiScore >= 70) {
+        titleEl.className = "font-black text-sm text-emerald-400";
+        titleEl.textContent = "🎉 完全一致クリア！（場所・景色ともに一致）";
+        descEl.textContent = "緯度経度（±20m以内）とMobileNet AI類似度の両方が基準をクリアしました！";
+        markCheckpointCleared(capturedCanvas.toDataURL("image/jpeg", 0.92), dist, aiScore);
+      } else if (isWithin20m) {
+        titleEl.className = "font-black text-sm text-emerald-400";
+        titleEl.textContent = "✅ 緯度経度優先クリア！（±20m圏内到達）";
+        descEl.textContent = "正しいチェックポイント位置（±20m以内）への到着を確認したため、位置情報優先ルールで撮影完了とします！";
+        markCheckpointCleared(capturedCanvas.toDataURL("image/jpeg", 0.92), dist, aiScore);
+      } else {
+        titleEl.className = "font-black text-sm text-rose-400";
+        titleEl.textContent = "📍 目標地点まであと少し近づきましょう";
+        descEl.textContent = `目標チェックポイントまであと ${dist - 20}m です（右のシミュレーターで「目標CPの±20m圏内へ移動」を押すとすぐ試せます）。`;
+      }
+    }
+
+    // =========================================================================
+    // 11. State 3: チェックポイント完了 ＆ 5秒間の通過ルート地図表示
+    // =========================================================================
+    function markCheckpointCleared(capturedDataUrl, dist, aiScore) {
+      const cp = state.checkpoints[state.currentCpIdx];
+      cp.completed = true;
+      cp.capturedDataUrl = capturedDataUrl;
+      cp.gpsDist = dist;
+      cp.aiScore = aiScore;
+      cp.clearedTime = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+
+      renderVirtualWorldMap();
+
+      setTimeout(() => {
+        stopWebcamStream();
+        showTimedClearedMapScreen(cp);
+      }, 850);
+    }
+
+    function showTimedClearedMapScreen(clearedCp) {
+      switchAppScreen("cleared");
+
+      const nextCp = state.checkpoints[state.currentCpIdx + 1];
+      document.getElementById("cleared-metrics-badge").textContent = `GPS: ${clearedCp.gpsDist}m / AI: ${clearedCp.aiScore}%`;
+      document.getElementById("cleared-title").textContent = `${clearedCp.name} 達成！`;
+
+      if (nextCp) {
+        const dirDeg = Math.round(calculateBearing(clearedCp.lat, clearedCp.lng, nextCp.lat, nextCp.lng));
+        document.getElementById("cleared-next-dir").textContent =
+          `次は「${bearingToLabel(dirDeg)}（${dirDeg}°）」方向の ${nextCp.name} へ進みます`;
+      } else {
+        document.getElementById("cleared-next-dir").textContent =
+          "🎊 全チェックポイント踏破！Instagram風1:1旅記録を作成します";
+      }
+
+      // 通過ルートと次の進行方向矢印を地図キャンバスに描画
+      const clearedCanvas = document.getElementById("cleared-map-canvas");
+      renderVirtualWorldMap(clearedCanvas, true);
+
+      // 5秒カウントダウン自動遷移
+      let remainMs = 5000;
+      const stepMs = 100;
+      if (state.clearedTimerId) clearInterval(state.clearedTimerId);
+
+      state.clearedTimerId = setInterval(() => {
+        remainMs -= stepMs;
+        const pct = Math.max(0, (remainMs / 5000) * 100);
+        document.getElementById("cleared-progress-bar").style.width = `${pct}%`;
+        document.getElementById("cleared-countdown-text").textContent =
+          `${Math.ceil(remainMs / 1000)}秒後に次の景色へ遷移...`;
+
+        if (remainMs <= 0) {
+          clearInterval(state.clearedTimerId);
+          state.clearedTimerId = null;
+          advanceToNextCheckpoint();
+        }
+      }, stepMs);
+    }
+
+    async function advanceToNextCheckpoint() {
+      if (state.clearedTimerId) {
+        clearInterval(state.clearedTimerId);
+        state.clearedTimerId = null;
+      }
+      state.currentCpIdx++;
+      renderVirtualWorldMap();
+
+      if (state.currentCpIdx >= state.checkpoints.length) {
+        openSummaryScreen();
+      } else {
+        switchAppScreen("standby");
+        await loadCurrentCheckpointUI();
+      }
+    }
+
+    // =========================================================================
+    // 12. 救済ヘルプボタン（正解ルート地図モーダル）
+    // =========================================================================
+    function openHelpOverlay() {
+      state.helpCount++;
+      document.getElementById("standby-help-count").textContent = `${state.helpCount}回`;
+      document.getElementById("help-modal").classList.remove("hidden");
+      const helpCanvas = document.getElementById("help-map-canvas");
+      renderVirtualWorldMap(helpCanvas, false);
+    }
+
+    function closeHelpOverlay() {
+      document.getElementById("help-modal").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // 13. Instagram風 1:1 旅記録まとめ画面 ＆ PNG出力
+    // =========================================================================
+    function openSummaryScreen() {
+      switchAppScreen("summary");
+
+      const courseTitle = state.presetKey === "custom"
+        ? `函館カスタム散歩（→ ${MAP_NODES[state.endNodeId].name}）`
+        : PRESET_COURSES[state.presetKey].title;
+
+      document.getElementById("summary-course-name").textContent = `${courseTitle} 踏破！`;
+      document.getElementById("summary-sub-meta").textContent = `Hakodate • ${state.checkpoints.length} Checkpoints Cleared`;
+      document.getElementById("summary-help-badge").textContent = `ヘルプ使用: ${state.helpCount}回`;
+
+      // ヘルプ使用回数に基づく旅スタイル診断
+      const diagTitle = document.getElementById("summary-diag-title");
+      const diagDesc = document.getElementById("summary-diag-desc");
+      if (state.helpCount === 0) {
+        diagTitle.textContent = "👑 直感マスターの街歩き達人";
+        diagDesc.textContent = "ヘルプを一度も使わず、景色のヒントと方位感覚だけで全チェックポイントを踏破！風景観察力が抜群です。";
+      } else if (state.helpCount <= 2) {
+        diagTitle.textContent = "🧭 スマート探索トラベラー";
+        diagDesc.textContent = "風景を楽しみながら、迷いそうな場面では的確にヘルプを活用してスマートにゴールへ到達しました！";
+      } else {
+        diagTitle.textContent = "🛡️ 慎重派の安全ナビゲーター";
+        diagDesc.textContent = "こまめに地図を確認しながら確実に一歩ずつ踏破しました！初めての土地でも迷子にならない堅実派です。";
+      }
+
+      renderInstagram1x1Card();
+      renderIndividualSummaryCards();
+    }
+
+    // 600x600 の 1:1 インスタント投稿風まとめ画像をCanvas生成
+    async function renderInstagram1x1Card() {
+      const canvas = document.getElementById("summary-insta-canvas");
+      const ctx = canvas.getContext("2d");
+
+      // ポラロイド／インスタント枠背景
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, 600, 600);
+
+      // ヘッダーバー
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "900 18px 'Inter', sans-serif";
+      ctx.fillText("HAKODATE SCENIC WALK LOG", 24, 38);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "bold 12px 'Noto Sans JP', sans-serif";
+      ctx.fillText(`達成地点: ${state.checkpoints.length}ヶ所  |  ヘルプ使用: ${state.helpCount}回`, 24, 58);
+
+      // 左上：通過ルートミニマップ（1:1タイル）
+      const miniMapCanvas = document.createElement("canvas");
+      miniMapCanvas.width = 266;
+      miniMapCanvas.height = 220;
+      renderVirtualWorldMap(miniMapCanvas, true);
+      ctx.drawImage(miniMapCanvas, 24, 74, 266, 220);
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(24, 74, 266, 220);
+
+      // 残り3枠に撮影写真を配置（最大3枚＋ミニマップで2x2グリッド構成）
+      const slots = [
+        { x: 310, y: 74,  w: 266, h: 220 },
+        { x: 24,  y: 312, w: 266, h: 220 },
+        { x: 310, y: 312, w: 266, h: 220 }
+      ];
+
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        const cp = state.checkpoints[i % state.checkpoints.length];
+        if (!cp) continue;
+        const img = await loadImg(cp.capturedDataUrl || cp.referenceDataUrl);
+        ctx.drawImage(img, slot.x, slot.y, slot.w, slot.h);
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(slot.x, slot.y, slot.w, slot.h);
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        ctx.fillRect(slot.x, slot.y + slot.h - 26, slot.w, 26);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 11px 'Noto Sans JP', sans-serif";
+        ctx.fillText(`✓ ${cp.name}`, slot.x + 8, slot.y + slot.h - 9);
+      }
+
+      // フッター署名
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 13px 'Noto Sans JP', sans-serif";
+      ctx.fillText(`#景ナビ #函館散歩 #景色撮影ナビ`, 24, 572);
+    }
+
+    function renderIndividualSummaryCards() {
+      const container = document.getElementById("summary-individual-list");
+      container.innerHTML = state.checkpoints.map((cp, idx) => `
+        <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-3">
+          <img src="${cp.capturedDataUrl || cp.referenceDataUrl}" alt="${cp.name}" class="w-16 h-16 rounded-xl object-cover shrink-0 border border-slate-200" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-slate-900 truncate">${cp.name}</span>
+              <span class="text-[10px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">✓ 撮影済み</span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              GPS誤差: ±${cp.gpsDist ?? 6}m / MobileNet AI類似度: ${cp.aiScore ?? 92}%
+            </p>
+            <p class="text-[10px] text-slate-400">クリア時刻: ${cp.clearedTime || "完了"}</p>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function downloadInstagramSummaryPng() {
+      const canvas = document.getElementById("summary-insta-canvas");
+      const link = document.createElement("a");
+      link.download = "keinavi_travel_record_1x1.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      showToast("1:1 インスタント形式の旅記録画像を保存しました！");
+    }
+
+    function restartNewCourse() {
+      if (state.overviewTimerId) {
+        clearInterval(state.overviewTimerId);
+        state.overviewTimerId = null;
+      }
+      if (state.clearedTimerId) {
+        clearInterval(state.clearedTimerId);
+        state.clearedTimerId = null;
+      }
+      switchAppScreen("setup");
+      buildRouteAndCheckpoints();
+    }
+
+    // =========================================================================
+    // 14. UI補助関数
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById("toast-banner");
+      document.getElementById("toast-message").textContent = msg;
+      banner.classList.remove("hidden");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add("hidden");
+      }, 4200);
+    }
+
+    function toggleMobileSimFocus() {
+      const panel = document.getElementById("sim-panel");
+      panel.scrollIntoView({ behavior: "smooth" });
+    }
+  </script>
+</body>
+</html>
