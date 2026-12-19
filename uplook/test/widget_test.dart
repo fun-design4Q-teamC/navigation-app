@@ -1,30 +1,29 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'package:uplook/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('下部タブで履歴・地図・設定が切り替わる', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: UplookApp()));
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('函館の地図'), findsOneWidget);
+    expect(find.text('この景色を目指す'), findsOneWidget);
+    expect(find.text('金森赤レンガ倉庫'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.tap(find.text('履歴'));
+    await tester.pumpAndSettle();
+    expect(find.text('旅の履歴'), findsOneWidget);
+    expect(find.text('函館山・教会群'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('設定'));
+    await tester.pumpAndSettle();
+    expect(find.text('アプリの動作'), findsOneWidget);
+    expect(find.text('利用規約'), findsOneWidget);
+
+    await tester.tap(find.text('地図'));
+    await tester.pumpAndSettle();
+    expect(find.text('この景色を目指す'), findsOneWidget);
   });
 }
