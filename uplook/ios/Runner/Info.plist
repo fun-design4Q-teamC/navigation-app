@@ -66,5 +66,25 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- 徒歩案内で現在地を使う（geolocator）。Phase 0 は使用中のみ。 -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>現在地を使って、チェックポイントまでの徒歩案内を行います。</string>
+	<!-- 景色の照合でカメラを起動する（camera）。 -->
+	<key>NSCameraUsageDescription</key>
+	<string>景色の照合のため、カメラで写真を撮影します。</string>
+	<!-- 進行方向の案内で方位センサーを使う（flutter_compass）。 -->
+	<key>NSMotionUsageDescription</key>
+	<string>進行方向を案内するため、端末の方位を使用します。</string>
+	<!--
+	  Google Maps SDK（iOS）の API キーは、このファイルへ直書きしないでください。
+	  Dart 側はプロジェクトルートの .env（GOOGLE_MAPS_API_KEY）を EnvConfig が読みます。
+	  地図をネイティブ初期化する段階になったら、キーを xcconfig に置き、
+	  次の2行のコメントを外して $(GOOGLE_MAPS_API_KEY) を展開してください。
+	  AppDelegate.swift のコメントも合わせて見てください。
+	-->
+	
+	<key>GMSApiKey</key>
+	<string>$(GOOGLE_MAPS_API_KEY)</string>
+	
 </dict>
 </plist>
