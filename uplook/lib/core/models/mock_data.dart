@@ -1,8 +1,10 @@
 import 'checkpoint.dart';
+import 'favorite_photo.dart';
 import 'route_plan.dart';
+import 'spot.dart';
 import 'trip_record.dart';
 
-/// Phase 0 用の函館ダミーデータ。API には接続しない。
+/// 函館のダミーデータ。Places API にはまだ接続しない。
 abstract final class MockData {
   static const featuredCheckpoint = Checkpoint(
     id: 'kanemori',
@@ -69,6 +71,92 @@ abstract final class MockData {
       distanceMeters: 3500,
       helpCount: 0,
       styleLabel: '公園まわり',
+    ),
+  ];
+
+  static const spots = <Spot>[
+    Spot(
+      id: 'kanemori',
+      name: '金森赤レンガ倉庫',
+      area: '末広町',
+      address: '北海道函館市末広町14-12',
+      latitude: 41.7667,
+      longitude: 140.7168,
+      category: 'ショップ・観光スポット',
+      openingHours: '9:30–19:00',
+      phoneNumber: '0138-27-0001',
+      walkMinutes: 22,
+    ),
+    Spot(
+      id: 'hachimanzaka',
+      name: '八幡坂',
+      area: '元町',
+      address: '北海道函館市元町',
+      latitude: 41.7636,
+      longitude: 140.7133,
+      category: '坂・撮影スポット',
+      openingHours: '終日見学可',
+      phoneNumber: '0138-21-0002',
+      walkMinutes: 18,
+    ),
+    Spot(
+      id: 'goryokaku',
+      name: '五稜郭',
+      area: '五稜郭',
+      address: '北海道函館市五稜郭町44',
+      latitude: 41.7969,
+      longitude: 140.7567,
+      category: '公園・史跡',
+      openingHours: '5:00–19:00',
+      phoneNumber: '0138-51-0003',
+      walkMinutes: 75,
+    ),
+    Spot(
+      id: 'orthodox',
+      name: '函館ハリストス正教会',
+      area: '元町',
+      address: '北海道函館市元町3-13',
+      latitude: 41.7628,
+      longitude: 140.7122,
+      category: '教会・観光スポット',
+      openingHours: '10:00–17:00',
+      phoneNumber: '0138-23-0004',
+      walkMinutes: 16,
+    ),
+    Spot(
+      id: 'motomachi',
+      name: '元町公園',
+      area: '元町',
+      address: '北海道函館市元町',
+      latitude: 41.7660,
+      longitude: 140.7100,
+      category: '公園・撮影スポット',
+      openingHours: '終日見学可',
+      phoneNumber: '0138-21-0005',
+      walkMinutes: 14,
+    ),
+  ];
+
+  static final favoritePhotos = <FavoritePhoto>[
+    FavoritePhoto(
+      id: 'fav-suehiro',
+      title: '末広町・街角',
+      address: '北海道函館市 末広町',
+      latitude: 41.7674,
+      longitude: 140.7152,
+      capturedAt: DateTime(2026, 10, 14, 11, 35),
+      distanceMeters: 1100,
+      spotId: 'kanemori',
+    ),
+    FavoritePhoto(
+      id: 'fav-kanemori',
+      title: '金森赤レンガ倉庫',
+      address: '北海道函館市末広町14-12',
+      latitude: 41.7667,
+      longitude: 140.7168,
+      capturedAt: DateTime(2026, 10, 14, 12, 25),
+      distanceMeters: 280,
+      spotId: 'kanemori',
     ),
   ];
 }
