@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/camera/camera_screen.dart';
 import '../../features/goal/goal_screen.dart';
+import '../../features/history/history_detail_screen.dart';
 import '../../features/history/history_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/navigation/guidance_intro_screen.dart';
@@ -37,6 +38,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: AppRoutes.history,
                 builder: (context, state) => const HistoryScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':tripId',
+                    builder: (context, state) => HistoryDetailScreen(
+                      tripId: state.pathParameters['tripId'] ?? '',
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

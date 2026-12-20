@@ -75,6 +75,9 @@
 	<!-- 進行方向の案内で方位センサーを使う（flutter_compass）。 -->
 	<key>NSMotionUsageDescription</key>
 	<string>進行方向を案内するため、端末の方位を使用します。</string>
+	<!-- 旅の記録の写真をフレーム付きで保存する（gal）。 -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>撮影した写真をフレーム付きで写真ライブラリへ保存します。</string>
 	<!--
 	  Google Maps SDK（iOS）の API キーは、このファイルへ直書きしないでください。
 	  Dart 側はプロジェクトルートの .env（GOOGLE_MAPS_API_KEY）を EnvConfig が読みます。

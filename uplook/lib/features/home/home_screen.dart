@@ -13,6 +13,8 @@ import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/models/mock_data.dart';
 import '../../core/widgets/square_photo_card.dart';
+import '../goal/trip_photo_dialog.dart';
+import '../history/trip_favorite_provider.dart';
 import '../route_setup/route_plan_provider.dart';
 import 'home_providers.dart';
 import 'map_marker_factory.dart';
@@ -66,6 +68,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return;
     }
     final home = ref.read(homeControllerProvider);
+    final photos = _favoritePhotos(home, watch: false);
     final markers = <Marker>{};
     for (final spot in MockData.spots) {
       markers.add(
@@ -81,13 +84,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       );
     }
-    for (final photo in home.favoritePhotos) {
+    for (final photo in photos) {
       markers.add(
         Marker(
           markerId: MarkerId('photo-${photo.id}'),
           position: LatLng(photo.latitude, photo.longitude),
           icon: await MapMarkerFactory.photoPin(
             highlighted: home.highlightedPhotoId == photo.id,
+            photoBytes: photo.photoBytes,
           ),
           anchor: const Offset(0.5, 1),
           onTap: () => ref.read(homeControllerProvider.notifier).openPhoto(photo),
@@ -144,6 +148,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final home = ref.watch(homeControllerProvider);
+    final favoritePhotos = _favoritePhotos(home);
+    ref.listen(tripFavoritePhotosProvider, (previous, next) {
+      _rebuildMarkers();
+    });
     ref.listen(homeControllerProvider, (previous, next) {
       if (previous?.results != next.results ||
           previous?.selectedSpot?.id != next.selectedSpot?.id ||
@@ -202,7 +210,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           )
         else
           _FavoritesSheet(
-            photos: home.favoritePhotos,
+            photos: favoritePhotos,
             expanded: home.favoritesExpanded,
             onExpanded: (expanded) {
               ref
@@ -222,7 +230,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (_inWidgetTest) {
       return _TestMap(
         spots: MockData.spots,
-        photos: home.favoritePhotos,
+        photos: _favoritePhotos(home),
         highlightedPhotoId: home.highlightedPhotoId,
         onSpotTap: (spot) {
           ref.read(homeControllerProvider.notifier).selectSpot(spot);
@@ -249,7 +257,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  List<FavoritePhoto> _favoritePhotos(HomeState home, {bool watch = true}) {
+    final tripPhotos = watch
+        ? ref.watch(tripFavoritePhotosProvider).value ?? const <FavoritePhoto>[]
+        : ref.read(tripFavoritePhotosProvider).value ?? const <FavoritePhoto>[];
+    return [...home.favoritePhotos, ...tripPhotos];
+  }
+
   Future<void> _openPhotoDetail(FavoritePhoto photo) async {
+    if (photo.fromTrip) {
+      await showFavoriteTripDialog(context: context, photo: photo);
+      if (mounted) {
+        ref.read(homeControllerProvider.notifier).closePhoto();
+      }
+      return;
+    }
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -538,7 +560,12 @@ class _FavoritesSheetState extends State<_FavoritesSheet> {
                     onTap: () => widget.onPhotoTap(photo),
                     child: SquarePhotoCard(
                       caption: photo.title,
-                      subtitle: _formatDistance(photo.distanceMeters),
+                      subtitle: photo.fromTrip
+                          ? formatVisitDate(photo.capturedAt)
+                          : _formatDistance(photo.distanceMeters),
+                      image: photo.photoBytes == null
+                          ? null
+                          : MemoryImage(photo.photoBytes!),
                     ),
                   );
                 },

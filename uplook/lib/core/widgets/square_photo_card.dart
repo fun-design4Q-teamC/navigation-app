@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
@@ -34,48 +36,73 @@ class SquarePhotoCard extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.photoPlaceholder,
-                  borderRadius: BorderRadius.circular(2),
-                  image: image == null
-                      ? null
-                      : DecorationImage(image: image!, fit: BoxFit.cover),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bounded = constraints.hasBoundedHeight;
+            final photo = DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.photoPlaceholder,
+                borderRadius: BorderRadius.circular(2),
+                image: image == null
+                    ? null
+                    : DecorationImage(image: image!, fit: BoxFit.cover),
+              ),
+              child: image == null
+                  ? const Icon(
+                      Icons.landscape_outlined,
+                      size: 36,
+                      color: AppColors.textSecondary,
+                    )
+                  : null,
+            );
+
+            return Column(
+              mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                if (bounded)
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, photoConstraints) {
+                        final side = math.min(
+                          photoConstraints.maxWidth,
+                          photoConstraints.maxHeight,
+                        );
+                        return Center(
+                          child: SizedBox(
+                            width: side,
+                            height: side,
+                            child: photo,
+                          ),
+                        );
+                      },
+                    ),
+                  )
+                else
+                  AspectRatio(aspectRatio: 1, child: photo),
+                const SizedBox(height: 8),
+                Text(
+                  caption,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
                 ),
-                child: image == null
-                    ? const Icon(
-                        Icons.landscape_outlined,
-                        size: 36,
-                        color: AppColors.textSecondary,
-                      )
-                    : null,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              caption,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle!,
-                textAlign: TextAlign.center,
-                style: textTheme.bodySmall,
-              ),
-            ],
-          ],
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );

@@ -8,8 +8,14 @@ import '../../core/theme/app_colors.dart';
 
 /// 地図ピン用の小さなビットマップを作る。
 abstract final class MapMarkerFactory {
-  static Future<BitmapDescriptor> photoPin({required bool highlighted}) async {
-    final bytes = await _paintPhotoPin(highlighted: highlighted);
+  static Future<BitmapDescriptor> photoPin({
+    required bool highlighted,
+    Uint8List? photoBytes,
+  }) async {
+    final bytes = await _paintPhotoPin(
+      highlighted: highlighted,
+      photoBytes: photoBytes,
+    );
     return BitmapDescriptor.bytes(bytes, width: highlighted ? 60 : 54, height: highlighted ? 66 : 60);
   }
 
@@ -18,7 +24,10 @@ abstract final class MapMarkerFactory {
     return BitmapDescriptor.bytes(bytes, width: 168, height: 40);
   }
 
-  static Future<Uint8List> _paintPhotoPin({required bool highlighted}) async {
+  static Future<Uint8List> _paintPhotoPin({
+    required bool highlighted,
+    Uint8List? photoBytes,
+  }) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     const size = Size(108, 120);
@@ -30,13 +39,28 @@ abstract final class MapMarkerFactory {
       frame,
       Paint()..color = highlighted ? AppColors.brownButton : AppColors.brown,
     );
+    const photoRect = Rect.fromLTWH(18, 28, 72, 72);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(18, 28, 72, 72),
-        const Radius.circular(4),
-      ),
+      RRect.fromRectAndRadius(photoRect, const Radius.circular(4)),
       Paint()..color = AppColors.photoPlaceholder,
     );
+    if (photoBytes != null && photoBytes.isNotEmpty) {
+      final codec = await ui.instantiateImageCodec(photoBytes, targetWidth: 72);
+      final frameImage = await codec.getNextFrame();
+      final image = frameImage.image;
+      canvas.save();
+      canvas.clipRRect(
+        RRect.fromRectAndRadius(photoRect, const Radius.circular(4)),
+      );
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        photoRect,
+        Paint(),
+      );
+      canvas.restore();
+      image.dispose();
+    }
     canvas.drawCircle(
       const Offset(54, 12),
       10,
