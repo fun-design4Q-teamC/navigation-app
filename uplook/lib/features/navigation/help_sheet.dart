@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,10 +35,12 @@ class HelpSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-        child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,7 +63,7 @@ class HelpSheet extends StatelessWidget {
               Text('直前の写真を見ながら、目印を探しましょう。', style: textTheme.bodyMedium),
               const SizedBox(height: 12),
               SizedBox(
-                height: 240,
+                height: 280,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: _HelpMap(
@@ -152,6 +156,13 @@ class _HelpMapState extends State<_HelpMap> {
       compassEnabled: false,
       zoomControlsEnabled: false,
       mapToolbarEnabled: false,
+      scrollGesturesEnabled: true,
+      zoomGesturesEnabled: true,
+      rotateGesturesEnabled: true,
+      tiltGesturesEnabled: true,
+      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
       markers: {
         Marker(
           markerId: const MarkerId('current'),

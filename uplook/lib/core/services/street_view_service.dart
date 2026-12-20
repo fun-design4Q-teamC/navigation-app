@@ -15,15 +15,17 @@ class StreetViewService {
     String size = defaultSize,
     int fov = defaultFov,
     int pitch = defaultPitch,
+    double? heading,
   }) {
     final apiKey = EnvConfig.googleMapsApiKey;
     if (apiKey.isEmpty) {
       return null;
     }
+    final viewHeading = heading ?? checkpoint.heading;
     return Uri.https('maps.googleapis.com', '/maps/api/streetview', {
       'size': size,
       'location': '${checkpoint.latitude},${checkpoint.longitude}',
-      'heading': checkpoint.heading.toStringAsFixed(1),
+      'heading': viewHeading.toStringAsFixed(1),
       'fov': '$fov',
       'pitch': '$pitch',
       'key': apiKey,

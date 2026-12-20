@@ -61,17 +61,11 @@ class NavigationProgressController extends Notifier<NavigationProgress> {
   @override
   NavigationProgress build() {
     final plan = ref.watch(routePlanProvider).plan ?? MockData.hakodateBayRoute;
-    return NavigationProgress(
-      plan: plan,
-      currentIndex: _firstTargetIndex(plan, null),
-    );
+    return NavigationProgress(plan: plan, currentIndex: 0);
   }
 
   void startFromPlan(RoutePlan plan, {GeoPoint? from}) {
-    state = NavigationProgress(
-      plan: plan,
-      currentIndex: _firstTargetIndex(plan, from),
-    );
+    state = NavigationProgress(plan: plan, currentIndex: 0);
   }
 
   void advance() {
@@ -85,34 +79,22 @@ class NavigationProgressController extends Notifier<NavigationProgress> {
   }
 }
 
-int _firstTargetIndex(RoutePlan plan, GeoPoint? from) {
-  if (plan.checkpoints.isEmpty) {
-    return 0;
-  }
-  final origin =
-      from ??
-      (plan.origin == null
-          ? null
-          : GeoPoint(plan.origin!.latitude, plan.origin!.longitude));
-  if (origin == null) {
-    return 0;
-  }
-  var index = 0;
-  while (index < plan.checkpoints.length - 1) {
-    final checkpoint = plan.checkpoints[index];
-    final meters = LocationService.distanceMeters(
-      origin,
-      GeoPoint(checkpoint.latitude, checkpoint.longitude),
-    );
-    if (meters > 25) {
-      break;
-    }
-    index += 1;
-  }
-  return index;
-}
-
 final navigationProgressProvider =
     NotifierProvider<NavigationProgressController, NavigationProgress>(
       NavigationProgressController.new,
+    );
+
+class NavigationSessionController extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markStarted() => state = true;
+
+  void reset() => state = false;
+}
+
+/// 案内セッション中かどうか。撮影から戻ったときに進捗を消さない。
+final navigationSessionStartedProvider =
+    NotifierProvider<NavigationSessionController, bool>(
+      NavigationSessionController.new,
     );

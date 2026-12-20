@@ -40,7 +40,7 @@ class ToolsSheet extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: Text('案内ツール', style: textTheme.titleLarge),
+                            child: Text('案内の詳細', style: textTheme.titleLarge),
                           ),
                           IconButton(
                             tooltip: '閉じる',

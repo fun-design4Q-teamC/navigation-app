@@ -27,4 +27,14 @@ void main() {
     expect(uri.queryParameters['pitch'], '0');
     expect(uri.queryParameters['key'], 'test-maps-key');
   });
+
+  test('同じ座標のまま向きだけ変えた URL を作れる', () {
+    dotenv.loadFromString(envString: 'GOOGLE_MAPS_API_KEY=test-maps-key');
+    const service = StreetViewService();
+    final url = service.imageUrl(MockData.featuredCheckpoint, heading: 90);
+    expect(url, isNotNull);
+    final uri = Uri.parse(url!);
+    expect(uri.queryParameters['location'], '41.7656,140.7184');
+    expect(uri.queryParameters['heading'], '90.0');
+  });
 }

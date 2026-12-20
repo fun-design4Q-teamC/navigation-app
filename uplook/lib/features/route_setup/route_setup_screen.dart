@@ -11,14 +11,15 @@ import '../../core/models/route_plan.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/primary_button.dart';
+import '../camera/trip_capture_provider.dart';
+import '../navigation/navigation_providers.dart';
 import 'countdown_overlay.dart';
 import 'route_plan_provider.dart';
 import 'waypoint_picker.dart';
 
-bool get _inWidgetTest =>
-    WidgetsBinding.instance.runtimeType.toString().contains(
-      'TestWidgetsFlutterBinding',
-    );
+bool get _inWidgetTest => WidgetsBinding.instance.runtimeType
+    .toString()
+    .contains('TestWidgetsFlutterBinding');
 
 /// 経路表示・経由地編集・案内開始前のカウントダウン。
 class RouteSetupScreen extends ConsumerStatefulWidget {
@@ -143,7 +144,10 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
         return;
       }
       timer.cancel();
-      context.pushReplacement(AppRoutes.navigation);
+      ref.read(navigationSessionStartedProvider.notifier).reset();
+      ref.read(helpCountProvider.notifier).reset();
+      ref.read(tripCaptureProvider.notifier).reset();
+      context.pushReplacement(AppRoutes.guidanceIntro);
     });
   }
 
@@ -414,7 +418,9 @@ class _RouteSheet extends StatelessWidget {
         : (plan.estimatedDistanceMeters / 1000).toStringAsFixed(1);
     final minutes = plan == null
         ? '--'
-        : math.max(1, (plan.estimatedDuration.inSeconds / 60).ceil()).toString();
+        : math
+              .max(1, (plan.estimatedDuration.inSeconds / 60).ceil())
+              .toString();
     final checkpointCount = plan?.checkpoints.length ?? 0;
 
     return DraggableScrollableSheet(

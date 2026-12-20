@@ -40,6 +40,7 @@ void main() {
     await tester.tap(find.text('案内スタート'));
     await tester.pump();
     expect(find.text('3秒'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
     await binding.takeScreenshot('countdown-3');
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('2秒'), findsOneWidget);
@@ -48,8 +49,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('GO！'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('次のチェックポイントへ向かいます'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await binding.takeScreenshot('guidance-intro');
+    await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(find.text('探索フェーズ'), findsOneWidget);
+    expect(find.text('ルート案内'), findsOneWidget);
     expect(find.text('カメラ起動'), findsOneWidget);
     expect(find.text('迷った？'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
@@ -65,9 +71,9 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await binding.takeScreenshot('navigation-photo');
 
-    await tester.tap(find.text('ツール'));
+    await tester.tap(find.text('詳細'));
     await tester.pumpAndSettle();
-    expect(find.text('案内ツール'), findsOneWidget);
+    expect(find.text('案内の詳細'), findsOneWidget);
     expect(find.text('1回'), findsOneWidget);
     await binding.takeScreenshot('navigation-tools');
     await tester.tap(find.text('戻る'));
@@ -75,6 +81,33 @@ void main() {
 
     await tester.tap(find.text('カメラ起動'));
     await tester.pumpAndSettle();
-    expect(find.text('撮影'), findsOneWidget);
+    expect(find.text('チェックポイントの登録'), findsOneWidget);
+    expect(find.text('重ねる'), findsOneWidget);
+    expect(find.text('スキップ'), findsOneWidget);
+    await binding.takeScreenshot('camera');
+
+    final overlayButton = find.byKey(const Key('hold-overlay'));
+    final gesture = await tester.startGesture(tester.getCenter(overlayButton));
+    await tester.pump();
+    expect(find.byKey(const Key('target-overlay')), findsOneWidget);
+    await binding.takeScreenshot('camera-overlay');
+    await gesture.up();
+    await tester.pump();
+    expect(find.byKey(const Key('target-overlay')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('camera-shutter')));
+    await tester.pump();
+    var settled = false;
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      if (find.textContaining('通過').evaluate().isNotEmpty ||
+          find.text('惜しい、もう一度撮影').evaluate().isNotEmpty) {
+        settled = true;
+        break;
+      }
+    }
+    await binding.takeScreenshot('camera-after-shutter');
+    expect(settled, isTrue);
+    await binding.takeScreenshot('camera-success');
   });
 }
