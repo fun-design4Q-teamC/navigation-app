@@ -120,13 +120,18 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('GO！'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('次の地点を上に表示'), findsNothing);
+    expect(find.text('ルート案内の開始マップ'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.text('探索フェーズ'), findsOneWidget);
+    expect(find.text('ルート案内'), findsOneWidget);
     expect(find.text('次のチェックポイントを目指そう'), findsOneWidget);
-    expect(find.textContaining('CP '), findsOneWidget);
+    expect(find.textContaining('CP 1 /'), findsOneWidget);
     expect(find.text('カメラ起動'), findsOneWidget);
     expect(find.text('迷った？'), findsOneWidget);
-    expect(find.text('ツール'), findsOneWidget);
+    expect(find.text('詳細'), findsOneWidget);
+    expect(find.byKey(const Key('change-viewpoint')), findsOneWidget);
 
     await tester.tap(find.text('迷った？'));
     await tester.pumpAndSettle();
@@ -135,15 +140,34 @@ void main() {
     await tester.tap(find.text('戻る'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('ツール'));
+    await tester.tap(find.text('詳細'));
     await tester.pumpAndSettle();
-    expect(find.text('案内ツール'), findsOneWidget);
+    expect(find.text('案内の詳細'), findsOneWidget);
     expect(find.text('1回'), findsOneWidget);
     await tester.tap(find.text('戻る'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('カメラ起動'));
     await tester.pumpAndSettle();
-    expect(find.text('撮影'), findsOneWidget);
+    expect(find.text('チェックポイントの登録'), findsOneWidget);
+    expect(find.text('重ねる'), findsOneWidget);
+    expect(find.text('スキップ'), findsOneWidget);
+    expect(find.text('カメラプレビュー（ダミー）'), findsOneWidget);
+
+    final overlayButton = find.byKey(const Key('hold-overlay'));
+    final gesture = await tester.startGesture(tester.getCenter(overlayButton));
+    await tester.pump();
+    expect(find.byKey(const Key('target-overlay')), findsOneWidget);
+    await gesture.up();
+    await tester.pump();
+    expect(find.byKey(const Key('target-overlay')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('camera-skip')));
+    await tester.pumpAndSettle();
+    expect(find.text('このチェックポイントをスキップしますか？'), findsOneWidget);
+    expect(find.textContaining('画像は保存されません'), findsOneWidget);
+    await tester.tap(find.text('キャンセル'));
+    await tester.pumpAndSettle();
+    expect(find.text('チェックポイントの登録'), findsOneWidget);
   });
 }

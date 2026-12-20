@@ -21,7 +21,7 @@ bool get _inWidgetTest {
   return name.contains('AutomatedTestWidgetsFlutterBinding');
 }
 
-/// 探索フェーズ。見本写真・方角・距離・ヘルプを扱う。
+/// ルート案内。見本写真・方角・距離・ヘルプを扱う。
 class NavigationScreen extends ConsumerStatefulWidget {
   const NavigationScreen({super.key});
 
@@ -34,6 +34,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   StreamSubscription<double?>? _headingSub;
   LocationFix _fix = const LocationFix(latitude: 41.7660, longitude: 140.7100);
   double? _compassHeading;
+  double _viewHeadingOffset = 0;
 
   @override
   void initState() {
@@ -47,10 +48,13 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
       final fallback = plan.origin == null
           ? LocationService.dummyHakodate
           : GeoPoint(plan.origin!.latitude, plan.origin!.longitude);
-      ref
-          .read(navigationProgressProvider.notifier)
-          .startFromPlan(plan, from: fallback);
-      ref.read(helpCountProvider.notifier).reset();
+      if (!ref.read(navigationSessionStartedProvider)) {
+        ref
+            .read(navigationProgressProvider.notifier)
+            .startFromPlan(plan, from: fallback);
+        ref.read(helpCountProvider.notifier).reset();
+        ref.read(navigationSessionStartedProvider.notifier).markStarted();
+      }
       _startSensors(fallback);
     });
   }
@@ -90,7 +94,36 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     });
   }
 
-  Future<void> _openTools() async {
+  Future<bool> _confirmStopGuidance() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.surfaceCard,
+          title: const Text('案内を中止しますか？'),
+          content: const Text('中止すると地図に戻ります。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('続ける'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('中止する'),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed == true;
+  }
+
+  void _stopGuidance() {
+    ref.read(navigationSessionStartedProvider.notifier).reset();
+    context.go(AppRoutes.map);
+  }
+
+  Future<void> _openDetails() async {
     final progress = ref.read(navigationProgressProvider);
     await showModalBottomSheet<void>(
       context: context,
@@ -104,30 +137,11 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
           progress: progress,
           helpCount: ref.read(helpCountProvider),
           onEndGuidance: () async {
-            final confirmed = await showDialog<bool>(
-              context: sheetContext,
-              builder: (dialogContext) {
-                return AlertDialog(
-                  backgroundColor: AppColors.surfaceCard,
-                  title: const Text('案内を終了しますか？'),
-                  content: const Text('探索をやめて地図に戻ります。'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(false),
-                      child: const Text('続ける'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: const Text('終了する'),
-                    ),
-                  ],
-                );
-              },
-            );
-            if (confirmed == true && sheetContext.mounted) {
+            final confirmed = await _confirmStopGuidance();
+            if (confirmed && sheetContext.mounted) {
               Navigator.of(sheetContext).pop();
               if (mounted) {
-                context.go(AppRoutes.map);
+                _stopGuidance();
               }
             }
           },
@@ -152,6 +166,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      enableDrag: false,
       backgroundColor: AppColors.surfaceCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -170,6 +185,11 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(navigationProgressProvider);
+    ref.listen(navigationProgressProvider, (previous, next) {
+      if (previous?.current.id != next.current.id && mounted) {
+        setState(() => _viewHeadingOffset = 0);
+      }
+    });
     final target = progress.current;
     final guidance = ref
         .read(locationServiceProvider)
@@ -181,21 +201,25 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     final textTheme = Theme.of(context).textTheme;
     final photoUrl = _inWidgetTest
         ? null
-        : ref.read(streetViewServiceProvider).imageUrl(target);
+        : ref
+              .read(streetViewServiceProvider)
+              .imageUrl(
+                target,
+                heading: (target.heading + _viewHeadingOffset) % 360,
+              );
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('探索フェーズ'),
+        title: const Text('ルート案内'),
         leading: IconButton(
-          tooltip: '戻る',
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go(AppRoutes.map);
+          tooltip: '案内を中止',
+          onPressed: () async {
+            final confirmed = await _confirmStopGuidance();
+            if (confirmed && mounted) {
+              _stopGuidance();
             }
           },
-          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+          icon: const Icon(Icons.close),
         ),
       ),
       body: SafeArea(
@@ -226,7 +250,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
                     angle: guidance.arrowTurns * 2 * math.pi,
                     child: Icon(
                       Icons.navigation,
-                      size: 36,
+                      size: 56,
                       color: AppColors.brownButton,
                     ),
                   ),
@@ -243,9 +267,14 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: _SamplePhotoCard(
-                      key: ValueKey(target.id),
+                      key: ValueKey('${target.id}-$_viewHeadingOffset'),
                       checkpoint: target,
                       imageUrl: photoUrl,
+                      onChangeViewpoint: () {
+                        setState(() {
+                          _viewHeadingOffset = (_viewHeadingOffset + 90) % 360;
+                        });
+                      },
                     ),
                   ),
                 ),
@@ -258,7 +287,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
               ),
               const SizedBox(height: 16),
               _ActionBar(
-                onTools: _openTools,
+                onDetails: _openDetails,
                 onCamera: () => context.push(AppRoutes.camera),
                 onHelp: _openHelp,
               ),
@@ -275,10 +304,12 @@ class _SamplePhotoCard extends StatefulWidget {
     super.key,
     required this.checkpoint,
     required this.imageUrl,
+    required this.onChangeViewpoint,
   });
 
   final Checkpoint checkpoint;
   final String? imageUrl;
+  final VoidCallback onChangeViewpoint;
 
   @override
   State<_SamplePhotoCard> createState() => _SamplePhotoCardState();
@@ -318,9 +349,35 @@ class _SamplePhotoCardState extends State<_SamplePhotoCard> {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: ColoredBox(
-                  color: AppColors.photoPlaceholder,
-                  child: _photo(),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(
+                      color: AppColors.photoPlaceholder,
+                      child: _photo(),
+                    ),
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Material(
+                        color: AppColors.brownButton,
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          key: const Key('change-viewpoint'),
+                          tooltip: '視点の変更',
+                          onPressed: widget.onChangeViewpoint,
+                          constraints: const BoxConstraints(
+                            minWidth: 44,
+                            minHeight: 44,
+                          ),
+                          icon: const Icon(
+                            Icons.threesixty,
+                            color: AppColors.onBrown,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -399,12 +456,12 @@ class _PhotoFallback extends StatelessWidget {
 
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
-    required this.onTools,
+    required this.onDetails,
     required this.onCamera,
     required this.onHelp,
   });
 
-  final VoidCallback onTools;
+  final VoidCallback onDetails;
   final VoidCallback onCamera;
   final VoidCallback onHelp;
 
@@ -415,10 +472,10 @@ class _ActionBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         _RoundAction(
-          icon: Icons.work_outline,
-          label: 'ツール',
+          icon: Icons.info_outline,
+          label: '詳細',
           size: 56,
-          onTap: onTools,
+          onTap: onDetails,
         ),
         _RoundAction(
           icon: Icons.photo_camera_outlined,

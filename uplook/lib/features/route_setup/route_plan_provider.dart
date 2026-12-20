@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/mock_data.dart';
 import '../../core/models/route_place.dart';
 import '../../core/models/route_plan.dart';
+import '../../core/services/location_service.dart';
 import '../../core/services/routes_service.dart';
 
 final routesServiceProvider = Provider<RoutesService>((ref) {
@@ -57,7 +58,7 @@ class RoutePlanController extends Notifier<RoutePlanState> {
   Future<void> prepareAndCompute() async {
     final destination =
         state.destination ?? MockData.placeFromSpot(MockData.spots.first);
-    final origin = state.origin ?? await _resolveOrigin(destination);
+    final origin = await _resolveOrigin();
     state = state.copyWith(origin: origin, destination: destination);
     await recompute();
   }
@@ -118,47 +119,47 @@ class RoutePlanController extends Notifier<RoutePlanState> {
     state = state.copyWith(plan: plan, isLoading: false);
   }
 
-  Future<RoutePlace> _resolveOrigin(RoutePlace destination) async {
+  Future<RoutePlace> _resolveOrigin() async {
     if (!_inWidgetTest) {
       try {
-        final permission = await Geolocator.checkPermission();
-        final allowed =
-            permission == LocationPermission.always ||
-            permission == LocationPermission.whileInUse;
+        final allowed = await const LocationService().ensurePermission();
         if (allowed) {
-          final position = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.medium,
-              timeLimit: Duration(seconds: 4),
-            ),
-          );
-          return RoutePlace(
-            id: 'current-location',
-            name: '現在地',
-            area: '函館',
-            latitude: position.latitude,
-            longitude: position.longitude,
-          );
+          try {
+            final position = await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.best,
+                timeLimit: Duration(seconds: 8),
+              ),
+            );
+            return _currentLocationPlace(
+              position.latitude,
+              position.longitude,
+            );
+          } on Object {
+            final last = await Geolocator.getLastKnownPosition();
+            if (last != null) {
+              return _currentLocationPlace(last.latitude, last.longitude);
+            }
+          }
         }
       } on Object {
-        // 現在地が取れないときは函館のダミー出発地を使う。
+        // 権限や測位に失敗しても、出発地名は現在地のままにする。
       }
     }
-    return _dummyOrigin(destination);
+    return _currentLocationPlace(
+      LocationService.dummyHakodate.latitude,
+      LocationService.dummyHakodate.longitude,
+    );
   }
 
-  RoutePlace _dummyOrigin(RoutePlace destination) {
-    final station = MockData.hakodateStation;
-    final nearStation =
-        (destination.latitude - station.latitude).abs() < 0.002 &&
-        (destination.longitude - station.longitude).abs() < 0.002;
-    if (nearStation || destination.id == MockData.motomachiParkOrigin.id) {
-      return MockData.hakodateStation;
-    }
-    if (destination.id == 'motomachi') {
-      return MockData.hakodateStation;
-    }
-    return MockData.motomachiParkOrigin;
+  RoutePlace _currentLocationPlace(double latitude, double longitude) {
+    return RoutePlace(
+      id: 'current-location',
+      name: '現在地',
+      area: '現在地',
+      latitude: latitude,
+      longitude: longitude,
+    );
   }
 }
 
@@ -167,7 +168,6 @@ final routePlanProvider =
       RoutePlanController.new,
     );
 
-bool get _inWidgetTest =>
-    WidgetsBinding.instance.runtimeType.toString().contains(
-      'TestWidgetsFlutterBinding',
-    );
+bool get _inWidgetTest => WidgetsBinding.instance.runtimeType
+    .toString()
+    .contains('AutomatedTestWidgetsFlutterBinding');
