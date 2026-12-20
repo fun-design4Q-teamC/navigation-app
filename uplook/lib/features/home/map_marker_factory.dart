@@ -1,0 +1,85 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_colors.dart';
+
+/// 地図ピン用の小さなビットマップを作る。
+abstract final class MapMarkerFactory {
+  static Future<BitmapDescriptor> photoPin({required bool highlighted}) async {
+    final bytes = await _paintPhotoPin(highlighted: highlighted);
+    return BitmapDescriptor.bytes(bytes, width: highlighted ? 60 : 54, height: highlighted ? 66 : 60);
+  }
+
+  static Future<BitmapDescriptor> spotChip(String label, {required bool selected}) async {
+    final bytes = await _paintSpotChip(label, selected: selected);
+    return BitmapDescriptor.bytes(bytes, width: 168, height: 40);
+  }
+
+  static Future<Uint8List> _paintPhotoPin({required bool highlighted}) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const size = Size(108, 120);
+    final frame = RRect.fromRectAndRadius(
+      Rect.fromLTWH(8, 16, size.width - 16, size.height - 24),
+      const Radius.circular(12),
+    );
+    canvas.drawRRect(
+      frame,
+      Paint()..color = highlighted ? AppColors.brownButton : AppColors.brown,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(18, 28, 72, 72),
+        const Radius.circular(4),
+      ),
+      Paint()..color = AppColors.photoPlaceholder,
+    );
+    canvas.drawCircle(
+      const Offset(54, 12),
+      10,
+      Paint()..color = AppColors.pin,
+    );
+    return _toPng(recorder, size);
+  }
+
+  static Future<Uint8List> _paintSpotChip(String label, {required bool selected}) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const size = Size(336, 80);
+    final rect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(0, 8, 336, 64),
+      const Radius.circular(32),
+    );
+    canvas.drawRRect(
+      rect,
+      Paint()..color = selected ? AppColors.brownButton : AppColors.brown,
+    );
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: const TextStyle(
+          color: AppColors.onBrown,
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      maxLines: 1,
+      ellipsis: '…',
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 280);
+    painter.paint(canvas, Offset(28, 24));
+    return _toPng(recorder, size);
+  }
+
+  static Future<Uint8List> _toPng(ui.PictureRecorder recorder, Size size) async {
+    final image = await recorder.endRecording().toImage(
+      size.width.toInt(),
+      size.height.toInt(),
+    );
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes!.buffer.asUint8List();
+  }
+}
