@@ -122,5 +122,28 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('探索フェーズ'), findsOneWidget);
+    expect(find.text('次のチェックポイントを目指そう'), findsOneWidget);
+    expect(find.textContaining('CP '), findsOneWidget);
+    expect(find.text('カメラ起動'), findsOneWidget);
+    expect(find.text('迷った？'), findsOneWidget);
+    expect(find.text('ツール'), findsOneWidget);
+
+    await tester.tap(find.text('迷った？'));
+    await tester.pumpAndSettle();
+    expect(find.text('迷ったときのヒント'), findsOneWidget);
+    expect(find.text('正解ルートの地図'), findsOneWidget);
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('ツール'));
+    await tester.pumpAndSettle();
+    expect(find.text('案内ツール'), findsOneWidget);
+    expect(find.text('1回'), findsOneWidget);
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('カメラ起動'));
+    await tester.pumpAndSettle();
+    expect(find.text('撮影'), findsOneWidget);
   });
 }
