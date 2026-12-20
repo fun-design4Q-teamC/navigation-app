@@ -8,6 +8,7 @@ class Checkpoint {
     required this.longitude,
     required this.targetViewLabel,
     required this.order,
+    this.heading = 0,
   });
 
   final String id;
@@ -17,4 +18,7 @@ class Checkpoint {
   final double longitude;
   final String targetViewLabel;
   final int order;
+
+  /// 次の地点へ向かう方角。北を 0 とした時計回りの角度。
+  final double heading;
 }

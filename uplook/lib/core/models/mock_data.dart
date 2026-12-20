@@ -1,5 +1,6 @@
 import 'checkpoint.dart';
 import 'favorite_photo.dart';
+import 'route_place.dart';
 import 'route_plan.dart';
 import 'spot.dart';
 import 'trip_record.dart';
@@ -73,6 +74,67 @@ abstract final class MockData {
       styleLabel: '公園まわり',
     ),
   ];
+
+  /// 現在地が取れないときの函館ダミー出発地。
+  static const hakodateStation = RoutePlace(
+    id: 'hakodate-station',
+    name: '函館駅',
+    area: '若松町',
+    latitude: 41.7736,
+    longitude: 140.7264,
+  );
+
+  static const motomachiParkOrigin = RoutePlace(
+    id: 'motomachi-origin',
+    name: '元町公園',
+    area: '元町',
+    latitude: 41.7660,
+    longitude: 140.7100,
+  );
+
+  static const extraWaypointCandidates = <RoutePlace>[
+    RoutePlace(
+      id: 'suehiro',
+      name: '末広町',
+      area: '末広町',
+      latitude: 41.7674,
+      longitude: 140.7152,
+    ),
+    RoutePlace(
+      id: 'toyokawa',
+      name: '豊川町',
+      area: '豊川町',
+      latitude: 41.7688,
+      longitude: 140.7180,
+    ),
+  ];
+
+  static RoutePlace placeFromSpot(Spot spot) {
+    return RoutePlace(
+      id: spot.id,
+      name: spot.name,
+      area: spot.area,
+      latitude: spot.latitude,
+      longitude: spot.longitude,
+    );
+  }
+
+  static RoutePlace placeFromPhoto(FavoritePhoto photo) {
+    return RoutePlace(
+      id: photo.id,
+      name: photo.title,
+      area: photo.address,
+      latitude: photo.latitude,
+      longitude: photo.longitude,
+    );
+  }
+
+  static List<RoutePlace> get waypointCandidates {
+    return [
+      for (final spot in spots) placeFromSpot(spot),
+      ...extraWaypointCandidates,
+    ];
+  }
 
   static const spots = <Spot>[
     Spot(

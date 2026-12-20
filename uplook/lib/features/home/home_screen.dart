@@ -13,6 +13,7 @@ import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/models/mock_data.dart';
 import '../../core/widgets/square_photo_card.dart';
+import '../route_setup/route_plan_provider.dart';
 import 'home_providers.dart';
 import 'map_marker_factory.dart';
 
@@ -191,7 +192,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _SpotSheet(
             spot: home.selectedSpot!,
             onClose: () => ref.read(homeControllerProvider.notifier).clearSpot(),
-            onGo: () => context.push(AppRoutes.routeSetup),
+            onGo: () {
+              ref
+                  .read(routePlanProvider.notifier)
+                  .setDestination(MockData.placeFromSpot(home.selectedSpot!));
+              context.push(AppRoutes.routeSetup);
+            },
             onCall: () => _confirmCall(home.selectedSpot!),
           )
         else
@@ -265,6 +271,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           },
           onGo: () {
             Navigator.of(context).pop();
+            ref
+                .read(routePlanProvider.notifier)
+                .setDestination(MockData.placeFromPhoto(photo));
             context.push(AppRoutes.routeSetup);
           },
         );

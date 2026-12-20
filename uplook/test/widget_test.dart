@@ -53,7 +53,9 @@ void main() {
 
     await tester.tap(find.text('ここへ行く'));
     await tester.pumpAndSettle();
-    expect(find.text('案内を開始'), findsOneWidget);
+    expect(find.text('徒歩ルート'), findsOneWidget);
+    expect(find.text('案内スタート'), findsOneWidget);
+    expect(find.text('八幡坂'), findsWidgets);
   });
 
   testWidgets('お気に入り写真を開いて経路画面へ進める', (tester) async {
@@ -75,6 +77,50 @@ void main() {
 
     await tester.tap(find.text('ここへ行く'));
     await tester.pumpAndSettle();
-    expect(find.text('案内を開始'), findsOneWidget);
+    expect(find.text('徒歩ルート'), findsOneWidget);
+    expect(find.text('案内スタート'), findsOneWidget);
+  });
+
+  testWidgets('経由地の追加と案内スタートのカウントダウンが動く', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const ProviderScope(child: UplookApp()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('金森赤レンガ倉庫').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ここへ行く'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('徒歩ルート'), findsOneWidget);
+    expect(find.textContaining('km'), findsWidgets);
+    expect(find.textContaining('チェックポイント'), findsOneWidget);
+
+    await tester.tap(find.text('経由地を追加'));
+    await tester.pumpAndSettle();
+    expect(find.text('経由地候補'), findsOneWidget);
+    await tester.tap(find.text('八幡坂'));
+    await tester.pumpAndSettle();
+    expect(find.text('八幡坂'), findsWidgets);
+    expect(find.text('経由地を追加'), findsOneWidget);
+    expect(find.text('経由地を外す'), findsNothing);
+
+    await tester.tap(find.text('案内スタート'));
+    await tester.pump();
+    expect(find.text('案内に切り替わります'), findsOneWidget);
+    expect(find.text('3秒'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2秒'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('1秒'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('GO！'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('探索フェーズ'), findsOneWidget);
   });
 }
