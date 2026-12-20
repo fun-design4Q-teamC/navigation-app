@@ -1,11 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:uplook/core/theme/app_theme.dart';
+import 'package:uplook/features/goal/goal_screen.dart';
 import 'package:uplook/main.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('下部タブで履歴・地図・設定が切り替わる', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(const ProviderScope(child: UplookApp()));
     await tester.pumpAndSettle();
 
@@ -16,7 +28,53 @@ void main() {
     await tester.tap(find.text('履歴'));
     await tester.pumpAndSettle();
     expect(find.text('旅の履歴'), findsOneWidget);
+    expect(find.text('履歴を検索'), findsOneWidget);
+    expect(find.text('新しい順'), findsOneWidget);
     expect(find.text('函館山・教会群'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '五稜郭');
+    await tester.pumpAndSettle();
+    expect(find.text('五稜郭・散策'), findsOneWidget);
+    expect(find.text('函館山・教会群'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('新しい順'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('古い順'));
+    await tester.pumpAndSettle();
+    expect(find.text('古い順'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('函館山・教会群'));
+    await tester.tap(find.text('函館山・教会群'));
+    await tester.pumpAndSettle();
+    expect(find.text('ルート記録'), findsOneWidget);
+    expect(find.text('GOAL! 目的地に到着'), findsOneWidget);
+    expect(find.text('元町公園'), findsWidgets);
+    expect(find.textContaining('バランス探検家'), findsOneWidget);
+    expect(find.text('撮影時間'), findsOneWidget);
+    await tester.tap(find.text('撮影時間'));
+    await tester.pumpAndSettle();
+    expect(find.text('スタート'), findsNothing);
+    await tester.tap(find.text('撮影時間'));
+    await tester.pumpAndSettle();
+    expect(find.text('スタート'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('函館山ロープウェイ'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -220));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('函館山ロープウェイ').first);
+    await tester.pumpAndSettle();
+    expect(find.text('お気に入り'), findsOneWidget);
+    expect(find.text('デバイスに保存'), findsOneWidget);
+    expect(find.byTooltip('タイトルを編集'), findsOneWidget);
+    expect(find.text('2026年09月28日'), findsWidgets);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('設定'));
     await tester.pumpAndSettle();
@@ -169,5 +227,39 @@ void main() {
     await tester.tap(find.text('キャンセル'));
     await tester.pumpAndSettle();
     expect(find.text('チェックポイントの登録'), findsOneWidget);
+  });
+
+  testWidgets('ゴール画面に所要時間・診断・保存ボタンが出る', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const GoalScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('旅の記録'), findsOneWidget);
+    expect(find.text('GOAL! 目的地に到着'), findsOneWidget);
+    expect(find.text('函館元町・ベイエリア'), findsWidgets);
+    expect(find.text('時間'), findsOneWidget);
+    expect(find.text('距離'), findsOneWidget);
+    expect(find.text('ヘルプ'), findsOneWidget);
+    expect(find.text('通過ルートの地図'), findsOneWidget);
+    expect(find.text('スタート'), findsOneWidget);
+    expect(find.textContaining('マイペース散策家'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('記録を保存して履歴へ'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('記録を保存して履歴へ'), findsOneWidget);
+    expect(find.text('ホームへ戻る'), findsNothing);
   });
 }

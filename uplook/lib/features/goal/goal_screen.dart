@@ -1,103 +1,116 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../core/models/mock_data.dart';
+import '../../core/models/geo_point.dart';
+import '../../core/models/trip_record.dart';
 import '../../core/router/app_router.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/services/trip_style.dart';
 import '../../core/widgets/primary_button.dart';
+import '../camera/trip_capture_provider.dart';
+import '../history/trip_history_provider.dart';
+import '../navigation/navigation_providers.dart';
+import 'trip_recap_view.dart';
 
-/// ゴールの仮画面。記録の保存はしない。
-class GoalScreen extends StatelessWidget {
+/// ゴール画面。旅の記録を振り返り、履歴へ保存する。
+class GoalScreen extends ConsumerStatefulWidget {
   const GoalScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final record = MockData.tripRecords.first;
-    final textTheme = Theme.of(context).textTheme;
-    final kilometers = (record.distanceMeters / 1000).toStringAsFixed(1);
+  ConsumerState<GoalScreen> createState() => _GoalScreenState();
+}
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('旅の記録')),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _formatDate(record.date),
-                style: textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 8),
-              Text('GOAL! 目的地に到着', style: textTheme.headlineMedium),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  _StatChip(label: '時間', value: '${record.duration.inMinutes}分'),
-                  const SizedBox(width: 8),
-                  _StatChip(label: '距離', value: '$kilometers km'),
-                  const SizedBox(width: 8),
-                  _StatChip(label: 'ヘルプ', value: '${record.helpCount}回'),
-                ],
-              ),
-              const SizedBox(height: 20),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceBanner,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    '「${record.styleLabel}」タイプ',
-                    style: textTheme.titleMedium,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              PrimaryButton(
-                label: '地図へ戻る',
-                onPressed: () => context.go(AppRoutes.map),
-              ),
-            ],
-          ),
+class _GoalScreenState extends ConsumerState<GoalScreen> {
+  late TripRecord _record;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _record = _buildRecord();
+  }
+
+  TripRecord _buildRecord() {
+    final progress = ref.read(navigationProgressProvider);
+    final captures = ref.read(tripCaptureProvider);
+    final helpCount = ref.read(helpCountProvider);
+    final started = ref.read(tripClockProvider) ?? DateTime.now();
+    final ended = DateTime.now();
+    final visits = <TripCheckpointVisit>[];
+    for (final checkpoint in progress.checkpoints) {
+      CapturedCheckpointPhoto? photo;
+      for (final capture in captures) {
+        if (capture.checkpointId == checkpoint.id) {
+          photo = capture;
+        }
+      }
+      visits.add(
+        TripCheckpointVisit(
+          checkpointId: checkpoint.id,
+          name: checkpoint.name,
+          latitude: checkpoint.latitude,
+          longitude: checkpoint.longitude,
+          passedAt: photo?.capturedAt ?? ended,
+          photoBytes: photo?.bytes,
         ),
-      ),
+      );
+    }
+    final duration = ended.difference(started);
+    return TripRecord(
+      id: 'trip-${ended.millisecondsSinceEpoch}',
+      date: ended,
+      title: progress.plan.title,
+      duration: duration.isNegative ? Duration.zero : duration,
+      distanceMeters: progress.plan.estimatedDistanceMeters,
+      helpCount: helpCount,
+      styleLabel: diagnoseTripStyle(helpCount),
+      areaName: progress.plan.destination?.area ?? progress.plan.title,
+      destinationName:
+          progress.plan.destination?.name ?? progress.plan.title,
+      routePoints: progress.plan.polyline.isNotEmpty
+          ? progress.plan.polyline
+          : [
+              for (final checkpoint in progress.checkpoints)
+                GeoPoint(checkpoint.latitude, checkpoint.longitude),
+            ],
+      visits: visits,
+      startedAt: started,
+      endedAt: ended,
     );
   }
 
-  static String _formatDate(DateTime date) {
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-    return '${date.year}.$month.$day';
+  Future<void> _persistRecord() {
+    return ref.read(tripHistoryProvider.notifier).save(_record);
   }
-}
 
-class _StatChip extends StatelessWidget {
-  const _StatChip({required this.label, required this.value});
-
-  final String label;
-  final String value;
+  Future<void> _saveAndOpenHistory() async {
+    if (_saving) {
+      return;
+    }
+    setState(() => _saving = true);
+    await _persistRecord();
+    ref.read(navigationSessionStartedProvider.notifier).reset();
+    ref.read(tripClockProvider.notifier).reset();
+    if (mounted) {
+      context.go(AppRoutes.history);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Expanded(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          child: Column(
-            children: [
-              Text(label, style: textTheme.bodySmall),
-              const SizedBox(height: 4),
-              Text(value, style: textTheme.titleMedium),
-            ],
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('旅の記録'),
+        automaticallyImplyLeading: false,
+      ),
+      body: SafeArea(
+        child: TripRecapView(
+          record: _record,
+          onRecordChanged: (record) => setState(() => _record = record),
+          onEnsureSaved: _persistRecord,
+          footer: PrimaryButton(
+            label: _saving ? '保存しています' : '記録を保存して履歴へ',
+            onPressed: _saving ? null : _saveAndOpenHistory,
           ),
         ),
       ),

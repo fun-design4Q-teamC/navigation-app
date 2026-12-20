@@ -11,6 +11,7 @@ import '../../core/models/mock_data.dart';
 import '../../core/router/app_router.dart';
 import '../../core/services/location_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../history/trip_history_provider.dart';
 import '../route_setup/route_plan_provider.dart';
 import 'help_sheet.dart';
 import 'navigation_providers.dart';
@@ -54,6 +55,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
             .startFromPlan(plan, from: fallback);
         ref.read(helpCountProvider.notifier).reset();
         ref.read(navigationSessionStartedProvider.notifier).markStarted();
+        ref.read(tripClockProvider.notifier).markStarted();
       }
       _startSensors(fallback);
     });

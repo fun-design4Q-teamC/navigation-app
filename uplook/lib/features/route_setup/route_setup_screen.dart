@@ -12,6 +12,7 @@ import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/primary_button.dart';
 import '../camera/trip_capture_provider.dart';
+import '../history/trip_history_provider.dart';
 import '../navigation/navigation_providers.dart';
 import 'countdown_overlay.dart';
 import 'route_plan_provider.dart';
@@ -147,6 +148,7 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
       ref.read(navigationSessionStartedProvider.notifier).reset();
       ref.read(helpCountProvider.notifier).reset();
       ref.read(tripCaptureProvider.notifier).reset();
+      ref.read(tripClockProvider.notifier).markStarted();
       context.pushReplacement(AppRoutes.guidanceIntro);
     });
   }
