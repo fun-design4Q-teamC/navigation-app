@@ -1,3 +1,4 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -8,6 +9,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('検索から経路表示・経由地追加・カウントダウンまで進める', (tester) async {
+    await dotenv.load(fileName: '.env', isOptional: true);
     await tester.pumpWidget(const ProviderScope(child: UplookApp()));
     await tester.pumpAndSettle();
 
@@ -48,5 +50,31 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('探索フェーズ'), findsOneWidget);
+    expect(find.text('カメラ起動'), findsOneWidget);
+    expect(find.text('迷った？'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await binding.takeScreenshot('navigation');
+
+    await tester.tap(find.text('迷った？'));
+    await tester.pumpAndSettle();
+    expect(find.text('迷ったときのヒント'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await binding.takeScreenshot('navigation-help');
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await binding.takeScreenshot('navigation-photo');
+
+    await tester.tap(find.text('ツール'));
+    await tester.pumpAndSettle();
+    expect(find.text('案内ツール'), findsOneWidget);
+    expect(find.text('1回'), findsOneWidget);
+    await binding.takeScreenshot('navigation-tools');
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('カメラ起動'));
+    await tester.pumpAndSettle();
+    expect(find.text('撮影'), findsOneWidget);
   });
 }
