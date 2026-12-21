@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/mock_data.dart';
 import '../../core/models/route_plan.dart';
 import '../../core/router/app_router.dart';
+import '../../core/services/haptics_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/primary_button.dart';
 import '../camera/trip_capture_provider.dart';
@@ -130,6 +131,7 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
       _countingDown = true;
       _countdownStep = 3;
     });
+    ref.read(hapticsProvider).light();
     _countdownTimer?.cancel();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -138,10 +140,12 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
       }
       if (_countdownStep > 1) {
         setState(() => _countdownStep -= 1);
+        ref.read(hapticsProvider).light();
         return;
       }
       if (_countdownStep == 1) {
         setState(() => _countdownStep = 0);
+        ref.read(hapticsProvider).medium();
         return;
       }
       timer.cancel();
@@ -227,6 +231,7 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
                   ref.read(routePlanProvider.notifier).removeWaypoint(id);
                 },
                 onReorder: (oldIndex, newIndex) {
+                  ref.read(hapticsProvider).selection();
                   ref
                       .read(routePlanProvider.notifier)
                       .reorderWaypoints(oldIndex, newIndex);

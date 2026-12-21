@@ -81,7 +81,7 @@ void main() {
 
     await tester.tap(find.text('カメラ起動'));
     await tester.pumpAndSettle();
-    expect(find.text('チェックポイントの登録'), findsOneWidget);
+    expect(find.text('チェックポイントの照合'), findsOneWidget);
     expect(find.text('重ねる'), findsOneWidget);
     expect(find.text('スキップ'), findsOneWidget);
     await binding.takeScreenshot('camera');

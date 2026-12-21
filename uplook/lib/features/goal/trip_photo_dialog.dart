@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/favorite_photo.dart';
 import '../../core/models/trip_record.dart';
 import '../../core/router/app_router.dart';
+import '../../core/services/haptics_service.dart';
 import '../../core/services/photo_export_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/square_photo_card.dart';
@@ -111,6 +112,7 @@ class _TripPhotoDialogState extends ConsumerState<TripPhotoDialog> {
   }
 
   Future<void> _toggleFavorite() async {
+    await ref.read(hapticsProvider).selection();
     await widget.onEnsureSaved?.call();
     await ref.read(tripFavoritePhotosProvider.notifier).toggle(
       record: _record,

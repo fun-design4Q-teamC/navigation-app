@@ -7,6 +7,7 @@ import '../models/checkpoint.dart';
 import '../models/geo_point.dart';
 import '../models/route_place.dart';
 import '../models/route_plan.dart';
+import 'place_address_service.dart';
 
 /// 徒歩ルートの計算結果。
 class WalkingRouteResult {
@@ -43,8 +44,11 @@ class RoutesService {
       destination: destination,
       waypoints: waypoints,
     );
-    final checkpoints = extractCheckpoints(
-      polyline: result.polyline,
+    final checkpoints = await _withAddresses(
+      extractCheckpoints(
+        polyline: result.polyline,
+        destination: destination,
+      ),
       destination: destination,
     );
     return RoutePlan(
@@ -194,7 +198,7 @@ class RoutesService {
           area: destination.area,
           latitude: destination.latitude,
           longitude: destination.longitude,
-          targetViewLabel: '目標景色: ${destination.name}',
+          targetViewLabel: destination.area,
           order: 1,
           heading: 0,
         ),
@@ -218,7 +222,7 @@ class RoutesService {
           area: destination.area,
           latitude: point.latitude,
           longitude: point.longitude,
-          targetViewLabel: '目標景色: 進行方向の景色',
+          targetViewLabel: destination.area,
           order: checkpoints.length + 1,
           heading: heading,
         ),
@@ -253,7 +257,7 @@ class RoutesService {
           area: destination.area,
           latitude: last.latitude,
           longitude: last.longitude,
-          targetViewLabel: '目標景色: ${destination.name}',
+          targetViewLabel: destination.area,
           order: checkpoints.length + 1,
           heading: checkpoints.isEmpty
               ? 0
@@ -275,7 +279,7 @@ class RoutesService {
           area: destination.area,
           latitude: last.latitude,
           longitude: last.longitude,
-          targetViewLabel: '目標景色: ${destination.name}',
+          targetViewLabel: destination.area,
           order: previous.order,
           heading: previous.heading,
         ),
@@ -283,6 +287,29 @@ class RoutesService {
     }
 
     return checkpoints;
+  }
+
+  Future<List<Checkpoint>> _withAddresses(
+    List<Checkpoint> checkpoints, {
+    required RoutePlace destination,
+  }) async {
+    const service = PlaceAddressService();
+    final filled = <Checkpoint>[];
+    for (final checkpoint in checkpoints) {
+      final address = await service.lookup(
+        latitude: checkpoint.latitude,
+        longitude: checkpoint.longitude,
+      );
+      filled.add(
+        checkpoint.copyWith(
+          targetViewLabel: address ??
+              (checkpoint.targetViewLabel.isEmpty
+                  ? destination.area
+                  : checkpoint.targetViewLabel),
+        ),
+      );
+    }
+    return filled;
   }
 
   static List<GeoPoint> decodePolyline(String encoded) {

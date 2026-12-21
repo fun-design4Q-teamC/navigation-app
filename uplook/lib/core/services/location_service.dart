@@ -66,13 +66,52 @@ class LocationService {
     }
   }
 
-  Stream<LocationFix> watchFixes({GeoPoint fallback = dummyHakodate}) async* {
+  Future<bool> ensureBackgroundPermission() async {
+    final allowed = await ensurePermission();
+    if (!allowed) {
+      return false;
+    }
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.whileInUse) {
+        permission = await Geolocator.requestPermission();
+      }
+      return permission == LocationPermission.always ||
+          permission == LocationPermission.whileInUse;
+    } on Object {
+      return allowed;
+    }
+  }
+
+  LocationSettings locationSettings({bool background = false}) {
+    if (background) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.best,
+        distanceFilter: 3,
+        activityType: ActivityType.fitness,
+        pauseLocationUpdatesAutomatically: false,
+        showBackgroundLocationIndicator: true,
+        allowBackgroundLocationUpdates: true,
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.best,
+      distanceFilter: 3,
+    );
+  }
+
+  Stream<LocationFix> watchFixes({
+    GeoPoint fallback = dummyHakodate,
+    bool background = false,
+  }) async* {
     yield LocationFix(
       latitude: fallback.latitude,
       longitude: fallback.longitude,
     );
 
-    final allowed = await ensurePermission();
+    final allowed = background
+        ? await ensureBackgroundPermission()
+        : await ensurePermission();
     if (!allowed) {
       return;
     }
@@ -96,10 +135,7 @@ class LocationService {
 
     try {
       final positions = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.best,
-          distanceFilter: 3,
-        ),
+        locationSettings: locationSettings(background: background),
       );
       await for (final position in positions) {
         yield LocationFix(

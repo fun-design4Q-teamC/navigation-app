@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter_compass/flutter_compass.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
@@ -8,9 +5,12 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/favorite_photo.dart';
+import '../../core/models/search_history_entry.dart';
 import '../../core/models/spot.dart';
 import '../../core/router/app_router.dart';
+import '../../core/services/haptics_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/permission_dialog.dart';
 import '../../core/models/mock_data.dart';
 import '../../core/widgets/square_photo_card.dart';
 import '../goal/trip_photo_dialog.dart';
@@ -37,30 +37,44 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   GoogleMapController? _mapController;
   Set<Marker> _markers = {};
-  double _heading = 0;
+  double _mapBearing = 0;
+  CameraPosition _cameraPosition = const CameraPosition(
+    target: _hakodateTarget,
+    zoom: 15.2,
+  );
   bool _myLocationEnabled = false;
-  StreamSubscription<CompassEvent>? _compassSub;
+  bool _ignoreNextMapTap = false;
 
   @override
   void initState() {
     super.initState();
-    if (!_inWidgetTest) {
-      _compassSub = FlutterCompass.events?.listen((event) {
-        final heading = event.heading;
-        if (heading == null || !mounted) {
-          return;
-        }
-        setState(() => _heading = heading);
-      });
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildMarkers());
   }
 
   @override
   void dispose() {
-    _compassSub?.cancel();
     _mapController?.dispose();
     super.dispose();
+  }
+
+  Future<void> _resetMapNorth() async {
+    final controller = _mapController;
+    if (controller == null) {
+      return;
+    }
+    await controller.animateCamera(
+      CameraUpdate.newCameraPosition(
+        CameraPosition(
+          target: _cameraPosition.target,
+          zoom: _cameraPosition.zoom,
+          tilt: _cameraPosition.tilt,
+          bearing: 0,
+        ),
+      ),
+    );
+    if (mounted) {
+      setState(() => _mapBearing = 0);
+    }
   }
 
   Future<void> _rebuildMarkers() async {
@@ -70,20 +84,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final home = ref.read(homeControllerProvider);
     final photos = _favoritePhotos(home, watch: false);
     final markers = <Marker>{};
-    for (final spot in MockData.spots) {
-      markers.add(
-        Marker(
-          markerId: MarkerId('spot-${spot.id}'),
-          position: LatLng(spot.latitude, spot.longitude),
-          icon: await MapMarkerFactory.spotChip(
-            spot.name,
-            selected: home.selectedSpot?.id == spot.id,
-          ),
-          anchor: const Offset(0.5, 1),
-          onTap: () => ref.read(homeControllerProvider.notifier).selectSpot(spot),
-        ),
-      );
-    }
     for (final photo in photos) {
       markers.add(
         Marker(
@@ -93,7 +93,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             highlighted: home.highlightedPhotoId == photo.id,
             photoBytes: photo.photoBytes,
           ),
-          anchor: const Offset(0.5, 1),
+          anchor: MapMarkerFactory.photoPinAnchor,
           onTap: () => ref.read(homeControllerProvider.notifier).openPhoto(photo),
         ),
       );
@@ -122,7 +122,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
-      _showMessage('現在地の利用が許可されていません');
+      if (mounted) {
+        await showPermissionSettingsDialog(
+          context: context,
+          title: '現在地を使えません',
+          message: '徒歩案内には位置情報の許可が必要です。設定アプリで位置情報を許可してください。',
+        );
+      }
       return;
     }
     if (mounted) {
@@ -153,15 +159,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _rebuildMarkers();
     });
     ref.listen(homeControllerProvider, (previous, next) {
-      if (previous?.results != next.results ||
-          previous?.selectedSpot?.id != next.selectedSpot?.id ||
-          previous?.highlightedPhotoId != next.highlightedPhotoId ||
+      if (previous?.highlightedPhotoId != next.highlightedPhotoId ||
           previous?.favoritePhotoIds != next.favoritePhotoIds) {
         _rebuildMarkers();
+      }
+      final spot = next.selectedSpot;
+      if (spot != null && previous?.selectedSpot?.id != spot.id) {
+        _moveTo(LatLng(spot.latitude, spot.longitude));
       }
       final photo = next.selectedPhoto;
       if (photo != null && previous?.selectedPhoto?.id != photo.id) {
         _openPhotoDetail(photo);
+      }
+      final error = next.searchError;
+      if (error != null &&
+          error != previous?.searchError &&
+          !next.searchOpen) {
+        _showMessage(error);
       }
     });
 
@@ -192,7 +206,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              _CompassBadge(heading: _heading),
+              _CompassBadge(
+                bearing: _mapBearing,
+                onTap: _resetMapNorth,
+              ),
             ],
           ),
         ),
@@ -222,6 +239,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             },
           ),
         if (home.searchOpen) const _SearchOverlay(),
+        if (home.spotLoading)
+          const ColoredBox(
+            color: Color(0x33000000),
+            child: Center(child: CircularProgressIndicator()),
+          ),
       ],
     );
   }
@@ -229,12 +251,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildMap(HomeState home) {
     if (_inWidgetTest) {
       return _TestMap(
-        spots: MockData.spots,
         photos: _favoritePhotos(home),
         highlightedPhotoId: home.highlightedPhotoId,
-        onSpotTap: (spot) {
-          ref.read(homeControllerProvider.notifier).selectSpot(spot);
-        },
         onPhotoTap: (photo) {
           ref.read(homeControllerProvider.notifier).openPhoto(photo);
         },
@@ -253,7 +271,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       zoomControlsEnabled: false,
       mapToolbarEnabled: false,
       onMapCreated: (controller) => _mapController = controller,
-      onTap: (_) => ref.read(homeControllerProvider.notifier).clearSpot(),
+      rotateGesturesEnabled: true,
+      onCameraMove: (position) {
+        _cameraPosition = position;
+        if ((position.bearing - _mapBearing).abs() < 0.2) {
+          return;
+        }
+        setState(() => _mapBearing = position.bearing);
+      },
+      onCameraIdle: () {
+        if ((_cameraPosition.bearing - _mapBearing).abs() < 0.05) {
+          return;
+        }
+        setState(() => _mapBearing = _cameraPosition.bearing);
+      },
+      onTap: (_) {
+        if (_ignoreNextMapTap) {
+          _ignoreNextMapTap = false;
+          return;
+        }
+        ref.read(homeControllerProvider.notifier).clearSpot();
+      },
+      onPointOfInterestTap: (poi) {
+        _ignoreNextMapTap = true;
+        ref
+            .read(homeControllerProvider.notifier)
+            .openPlace(poi.value, saveHistory: false);
+      },
     );
   }
 
@@ -285,6 +329,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               .favoritePhotoIds
               .contains(photo.id),
           onToggleFavorite: () {
+            ref.read(hapticsProvider).selection();
             ref.read(homeControllerProvider.notifier).toggleFavorite(photo.id);
           },
           onShowOnMap: () {
@@ -344,41 +389,44 @@ class _SearchBarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surfaceMuted,
-      borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        onTap: onTap,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(13),
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: AppColors.border),
-            boxShadow: const [
-              BoxShadow(
-                color: AppColors.shadow,
-                blurRadius: 4,
-                offset: Offset(0, 3),
-              ),
-            ],
+        border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadow,
+            blurRadius: 4,
+            offset: Offset(0, 3),
           ),
-          child: const Row(
-            children: [
-              Icon(Icons.search, color: AppColors.textPrimary),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '場所を検索',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 16,
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(13),
+          child: const SizedBox(
+            height: 48,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Icon(Icons.search, color: AppColors.textPrimary),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '場所を検索',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 16,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-              Icon(Icons.mic_none, color: AppColors.textPrimary),
-            ],
+            ),
           ),
         ),
       ),
@@ -415,30 +463,39 @@ class _RoundMapButton extends StatelessWidget {
 }
 
 class _CompassBadge extends StatelessWidget {
-  const _CompassBadge({required this.heading});
+  const _CompassBadge({
+    required this.bearing,
+    required this.onTap,
+  });
 
-  final double heading;
+  final double bearing;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: '方位',
-      child: Transform.rotate(
-        angle: -heading * 3.1415926535 / 180,
-        child: Container(
-          width: 44,
-          height: 44,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: AppColors.brownButton,
-            shape: BoxShape.circle,
-          ),
-          child: const Text(
-            'N',
-            style: TextStyle(
-              color: AppColors.onBrown,
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
+    return Tooltip(
+      message: '北を上にする',
+      child: Material(
+        color: AppColors.brownButton,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Transform.rotate(
+              angle: -bearing * 3.1415926535 / 180,
+              child: const Center(
+                child: Text(
+                  'N',
+                  style: TextStyle(
+                    color: AppColors.onBrown,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -596,7 +653,11 @@ class _SpotSheet extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Align(
       alignment: Alignment.bottomCenter,
-      child: DecoratedBox(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.58,
+        ),
+        child: DecoratedBox(
         decoration: const BoxDecoration(
           color: AppColors.surfaceCard,
           borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
@@ -606,7 +667,7 @@ class _SpotSheet extends StatelessWidget {
             right: BorderSide(color: AppColors.border),
           ),
         ),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -640,6 +701,21 @@ class _SpotSheet extends StatelessWidget {
                 ],
               ),
               Text(spot.address, style: textTheme.bodySmall),
+              if (spot.photoUrl != null) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    spot.photoUrl!,
+                    height: 120,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -653,15 +729,17 @@ class _SpotSheet extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton.icon(
-                      onPressed: onCall,
-                      icon: const Icon(Icons.phone, size: 18),
-                      label: const Text('電話'),
+                  if (spot.phoneNumber.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton.icon(
+                        onPressed: onCall,
+                        icon: const Icon(Icons.phone, size: 18),
+                        label: const Text('電話'),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
               const SizedBox(height: 16),
@@ -675,10 +753,13 @@ class _SpotSheet extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(spot.category, style: textTheme.bodySmall),
-              const SizedBox(height: 12),
-              Text(spot.phoneNumber, style: textTheme.bodyMedium),
+              if (spot.phoneNumber.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(spot.phoneNumber, style: textTheme.bodyMedium),
+              ],
             ],
           ),
+        ),
         ),
       ),
     );
@@ -802,9 +883,14 @@ class _SearchOverlayState extends ConsumerState<_SearchOverlay> {
     super.dispose();
   }
 
+  Future<void> _openPlace(String placeId) async {
+    await ref.read(homeControllerProvider.notifier).openPlace(placeId);
+  }
+
   @override
   Widget build(BuildContext context) {
     final home = ref.watch(homeControllerProvider);
+    final showingHistory = home.query.trim().isEmpty;
     return Material(
       color: AppColors.background.withValues(alpha: 0.96),
       child: SafeArea(
@@ -819,12 +905,14 @@ class _SearchOverlayState extends ConsumerState<_SearchOverlay> {
                       controller: _controller,
                       autofocus: true,
                       onChanged: (value) {
-                        ref.read(homeControllerProvider.notifier).search(value);
+                        ref
+                            .read(homeControllerProvider.notifier)
+                            .onQueryChanged(value);
                       },
                       decoration: InputDecoration(
                         hintText: '場所を検索',
                         filled: true,
-                        fillColor: AppColors.surfaceMuted,
+                        fillColor: AppColors.white,
                         prefixIcon: const Icon(Icons.search),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(13),
@@ -843,44 +931,147 @@ class _SearchOverlayState extends ConsumerState<_SearchOverlay> {
                 ],
               ),
               const SizedBox(height: 12),
-              Expanded(
-                child: ListView.separated(
-                  itemCount: home.results.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final spot = home.results[index];
-                    return ListTile(
-                      minVerticalPadding: 12,
-                      title: Text(spot.name),
-                      subtitle: Text('${spot.area} ・ ${spot.address}'),
-                      onTap: () {
-                        ref.read(homeControllerProvider.notifier).selectSpot(spot);
-                      },
-                    );
-                  },
-                ),
-              ),
+              Expanded(child: _buildResults(home, showingHistory)),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _buildResults(HomeState home, bool showingHistory) {
+    if (home.searchError != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              home.searchError!,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () {
+                ref.read(homeControllerProvider.notifier).retrySearch();
+              },
+              child: const Text('再試行'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (home.searchLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (showingHistory) {
+      return _HistoryList(
+        history: home.searchHistory,
+        onTap: (entry) => _openPlace(entry.placeId),
+        onRemove: (entry) {
+          ref.read(homeControllerProvider.notifier).removeHistory(entry.placeId);
+        },
+        onClear: () {
+          ref.read(homeControllerProvider.notifier).clearHistory();
+        },
+      );
+    }
+    if (home.suggestions.isEmpty) {
+      return Center(
+        child: Text(
+          '候補が見つかりませんでした',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      );
+    }
+    return ListView.separated(
+      itemCount: home.suggestions.length,
+      separatorBuilder: (context, index) => const Divider(height: 1),
+      itemBuilder: (context, index) {
+        final suggestion = home.suggestions[index];
+        return ListTile(
+          minVerticalPadding: 12,
+          title: Text(suggestion.name),
+          subtitle: suggestion.secondaryText.isEmpty
+              ? null
+              : Text(suggestion.secondaryText),
+          onTap: () => _openPlace(suggestion.placeId),
+        );
+      },
+    );
+  }
+}
+
+class _HistoryList extends StatelessWidget {
+  const _HistoryList({
+    required this.history,
+    required this.onTap,
+    required this.onRemove,
+    required this.onClear,
+  });
+
+  final List<SearchHistoryEntry> history;
+  final ValueChanged<SearchHistoryEntry> onTap;
+  final ValueChanged<SearchHistoryEntry> onRemove;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    if (history.isEmpty) {
+      return Align(
+        alignment: Alignment.topLeft,
+        child: Text('最近の検索履歴はありません', style: textTheme.bodyMedium),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('最近の検索履歴', style: textTheme.titleMedium),
+            ),
+            TextButton(
+              onPressed: onClear,
+              child: const Text('履歴を消去'),
+            ),
+          ],
+        ),
+        Expanded(
+          child: ListView.separated(
+            itemCount: history.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final entry = history[index];
+              return ListTile(
+                minVerticalPadding: 12,
+                title: Text(entry.name),
+                subtitle: entry.address.isEmpty ? null : Text(entry.address),
+                onTap: () => onTap(entry),
+                trailing: IconButton(
+                  tooltip: '履歴から削除',
+                  onPressed: () => onRemove(entry),
+                  icon: const Icon(Icons.close),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _TestMap extends StatelessWidget {
   const _TestMap({
-    required this.spots,
     required this.photos,
     required this.highlightedPhotoId,
-    required this.onSpotTap,
     required this.onPhotoTap,
   });
 
-  final List<Spot> spots;
   final List<FavoritePhoto> photos;
   final String? highlightedPhotoId;
-  final ValueChanged<Spot> onSpotTap;
   final ValueChanged<FavoritePhoto> onPhotoTap;
 
   @override
@@ -890,15 +1081,6 @@ class _TestMap extends StatelessWidget {
       child: Stack(
         children: [
           const Center(child: Text('函館の地図')),
-          for (final spot in spots.take(3))
-            Positioned(
-              left: 24.0 + spots.indexOf(spot) * 20,
-              top: 120.0 + spots.indexOf(spot) * 48,
-              child: TextButton(
-                onPressed: () => onSpotTap(spot),
-                child: Text(spot.name),
-              ),
-            ),
           for (final photo in photos)
             Positioned(
               right: 24,

@@ -31,10 +31,15 @@ final helpCountProvider = NotifierProvider<HelpCountController, int>(
 );
 
 class NavigationProgress {
-  const NavigationProgress({required this.plan, required this.currentIndex});
+  const NavigationProgress({
+    required this.plan,
+    required this.currentIndex,
+    this.viewHeadingOffset = 0,
+  });
 
   final RoutePlan plan;
   final int currentIndex;
+  final double viewHeadingOffset;
 
   List<Checkpoint> get checkpoints => plan.checkpoints;
 
@@ -55,6 +60,11 @@ class NavigationProgress {
   bool get isLast => displayIndex >= total;
 
   String get progressLabel => 'CP $displayIndex / $total';
+
+  /// 案内画面で選んだ見本写真の方角。
+  double get viewHeading => (current.heading + viewHeadingOffset) % 360;
+
+  Checkpoint get currentViewTarget => current.copyWith(heading: viewHeading);
 }
 
 class NavigationProgressController extends Notifier<NavigationProgress> {
@@ -75,6 +85,14 @@ class NavigationProgressController extends Notifier<NavigationProgress> {
     state = NavigationProgress(
       plan: state.plan,
       currentIndex: state.currentIndex + 1,
+    );
+  }
+
+  void rotateViewpoint() {
+    state = NavigationProgress(
+      plan: state.plan,
+      currentIndex: state.currentIndex,
+      viewHeadingOffset: (state.viewHeadingOffset + 90) % 360,
     );
   }
 }

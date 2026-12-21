@@ -11,9 +11,12 @@ import '../../features/navigation/guidance_intro_screen.dart';
 import '../../features/navigation/navigation_screen.dart';
 import '../../features/route_setup/route_setup_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/splash/splash_screen.dart';
+import '../services/haptics_service.dart';
 import '../widgets/uplook_bottom_nav.dart';
 
 abstract final class AppRoutes {
+  static const splash = '/splash';
   static const history = '/history';
   static const map = '/map';
   static const settings = '/settings';
@@ -26,11 +29,21 @@ abstract final class AppRoutes {
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
-    initialLocation: AppRoutes.map,
+    initialLocation: AppRoutes.splash,
     routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
-          return _TabShell(navigationShell: navigationShell);
+        pageBuilder: (context, state, navigationShell) {
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            child: _TabShell(navigationShell: navigationShell),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+          );
         },
         branches: [
           StatefulShellBranch(
@@ -94,18 +107,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-class _TabShell extends StatelessWidget {
+class _TabShell extends ConsumerWidget {
   const _TabShell({required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: UplookBottomNav(
         currentIndex: navigationShell.currentIndex,
         onTap: (index) {
+          if (index != navigationShell.currentIndex) {
+            ref.read(hapticsProvider).selection();
+          }
           navigationShell.goBranch(
             index,
             initialLocation: index == navigationShell.currentIndex,

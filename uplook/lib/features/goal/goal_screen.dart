@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/geo_point.dart';
 import '../../core/models/trip_record.dart';
 import '../../core/router/app_router.dart';
+import '../../core/services/haptics_service.dart';
+import '../../core/services/notification_service.dart';
 import '../../core/services/trip_style.dart';
 import '../../core/widgets/primary_button.dart';
 import '../camera/trip_capture_provider.dart';
@@ -28,6 +30,14 @@ class _GoalScreenState extends ConsumerState<GoalScreen> {
   void initState() {
     super.initState();
     _record = _buildRecord();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      ref.read(hapticsProvider).celebrate();
+      ref.read(notificationControllerProvider).cancelGuidance();
+      ref.read(navigationSessionStartedProvider.notifier).reset();
+    });
   }
 
   TripRecord _buildRecord() {

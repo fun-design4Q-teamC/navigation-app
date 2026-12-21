@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/trip_record.dart';
 import '../../core/theme/app_colors.dart';
+import '../home/map_marker_factory.dart';
 
 bool get _inWidgetTest {
   final name = WidgetsBinding.instance.runtimeType.toString();
@@ -76,7 +77,7 @@ class _TripRouteMapState extends State<TripRouteMap> {
             markerId: MarkerId('photo-${visit.checkpointId}'),
             position: LatLng(visit.latitude + 0.00035, visit.longitude + 0.00035),
             icon: await _photoPin(visit.photoBytes!),
-            anchor: const Offset(0.5, 1),
+            anchor: MapMarkerFactory.photoPinAnchor,
             onTap: () => widget.onVisitTap(visit),
           ),
         );

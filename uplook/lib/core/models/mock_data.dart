@@ -5,7 +5,7 @@ import 'route_plan.dart';
 import 'spot.dart';
 import 'trip_record.dart';
 
-/// 函館のダミーデータ。Places API にはまだ接続しない。
+/// 函館のダミーデータ。ホームの地点検索は Places API を使う。
 abstract final class MockData {
   static const featuredCheckpoint = Checkpoint(
     id: 'kanemori',
@@ -13,7 +13,7 @@ abstract final class MockData {
     area: '末広町',
     latitude: 41.7656,
     longitude: 140.7184,
-    targetViewLabel: '目標景色: 金森赤レンガ倉庫周辺',
+    targetViewLabel: '北海道函館市末広町14-12',
     order: 1,
   );
 
@@ -29,7 +29,7 @@ abstract final class MockData {
         area: '元町',
         latitude: 41.7660,
         longitude: 140.7100,
-        targetViewLabel: '目標景色: 元町の坂道',
+        targetViewLabel: '北海道函館市元町',
         order: 1,
       ),
       Checkpoint(
@@ -38,7 +38,7 @@ abstract final class MockData {
         area: '元町',
         latitude: 41.7628,
         longitude: 140.7122,
-        targetViewLabel: '目標景色: 教会の白い壁',
+        targetViewLabel: '北海道函館市元町3-13',
         order: 2,
       ),
       featuredCheckpoint,
