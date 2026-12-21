@@ -274,10 +274,7 @@ class HomeController extends Notifier<HomeState> {
     if (!next.add(photoId)) {
       next.remove(photoId);
     }
-    state = state.copyWith(
-      favoritePhotoIds: next,
-      clearSelectedPhoto: !next.contains(photoId),
-    );
+    state = state.copyWith(favoritePhotoIds: next);
   }
 
   void setFavoritesExpanded(bool expanded) {

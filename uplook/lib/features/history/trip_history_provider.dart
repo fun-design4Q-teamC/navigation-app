@@ -17,6 +17,11 @@ class TripHistoryController extends AsyncNotifier<List<TripRecord>> {
     await ref.read(tripStorageServiceProvider).save(record);
     state = AsyncData(await ref.read(tripStorageServiceProvider).loadAll());
   }
+
+  Future<void> delete(String tripId) async {
+    await ref.read(tripStorageServiceProvider).delete(tripId);
+    state = AsyncData(await ref.read(tripStorageServiceProvider).loadAll());
+  }
 }
 
 final tripHistoryProvider =

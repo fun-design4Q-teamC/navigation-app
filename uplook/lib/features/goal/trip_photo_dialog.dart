@@ -114,11 +114,27 @@ class _TripPhotoDialogState extends ConsumerState<TripPhotoDialog> {
   Future<void> _toggleFavorite() async {
     await ref.read(hapticsProvider).selection();
     await widget.onEnsureSaved?.call();
+    final wasFavorite = ref.read(tripFavoritePhotosProvider.notifier).contains(
+      _record.id,
+      _visit.checkpointId,
+    );
     await ref.read(tripFavoritePhotosProvider.notifier).toggle(
       record: _record,
       visit: _visit,
     );
+    if (!mounted) {
+      return;
+    }
     setState(() {});
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            wasFavorite ? 'お気に入りを解除しました' : 'お気に入りに登録しました',
+          ),
+        ),
+      );
   }
 
   Future<void> _saveToDevice() async {
@@ -261,49 +277,144 @@ Future<void> showFavoriteTripDialog({
     barrierLabel: '閉じる',
     barrierColor: AppColors.textPrimary.withValues(alpha: 0.28),
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Material(
-            color: AppColors.surfaceCard,
-            borderRadius: BorderRadius.circular(21),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SquarePhotoCard(
-                    caption: photo.title,
-                    subtitle: formatVisitDate(photo.capturedAt),
-                    image: photo.photoBytes == null
-                        ? null
-                        : MemoryImage(photo.photoBytes!),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: () {
-                        Navigator.of(dialogContext).pop();
-                        final tripId = photo.tripId;
-                        if (tripId != null && tripId.isNotEmpty) {
-                          context.go('${AppRoutes.history}/$tripId');
-                        }
-                      },
-                      child: const Text('旅の記録を見る'),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('閉じる'),
-                  ),
-                ],
-              ),
-            ),
+      return _FavoriteTripDialog(photo: photo);
+    },
+  );
+}
+
+class _FavoriteTripDialog extends ConsumerWidget {
+  const _FavoriteTripDialog({required this.photo});
+
+  final FavoritePhoto photo;
+
+  Future<void> _toggleFavorite(BuildContext context, WidgetRef ref) async {
+    final tripId = photo.tripId;
+    final checkpointId = photo.checkpointId;
+    if (tripId == null || checkpointId == null) {
+      return;
+    }
+    final records = ref.read(tripHistoryProvider).value ?? const <TripRecord>[];
+    TripRecord? record;
+    for (final item in records) {
+      if (item.id == tripId) {
+        record = item;
+        break;
+      }
+    }
+    if (record == null) {
+      return;
+    }
+    TripCheckpointVisit? visit;
+    for (final item in record.visits) {
+      if (item.checkpointId == checkpointId) {
+        visit = item;
+        break;
+      }
+    }
+    if (visit == null) {
+      return;
+    }
+    await ref.read(hapticsProvider).selection();
+    final wasFavorite = ref
+        .read(tripFavoritePhotosProvider.notifier)
+        .contains(tripId, checkpointId);
+    await ref.read(tripFavoritePhotosProvider.notifier).toggle(
+      record: record,
+      visit: visit,
+    );
+    if (!context.mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            wasFavorite ? 'お気に入りを解除しました' : 'お気に入りに登録しました',
           ),
         ),
       );
-    },
-  );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favorites = ref.watch(tripFavoritePhotosProvider).value ?? const [];
+    final isFavorite = favorites.any((item) => item.id == photo.id);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Material(
+          color: AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(21),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SquarePhotoCard(
+                  caption: photo.title,
+                  subtitle: formatVisitDate(photo.capturedAt),
+                  image: photo.photoBytes == null
+                      ? null
+                      : MemoryImage(photo.photoBytes!),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        isFavorite ? 'お気に入りに登録済み' : 'お気に入りから外れています',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: isFavorite
+                              ? AppColors.brownButton
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => _toggleFavorite(context, ref),
+                      tooltip: isFavorite ? 'お気に入りを解除' : 'お気に入りに登録',
+                      style: IconButton.styleFrom(
+                        backgroundColor: isFavorite
+                            ? AppColors.brownButton
+                            : AppColors.surfaceMuted,
+                        foregroundColor: isFavorite
+                            ? AppColors.onBrown
+                            : AppColors.brownButton,
+                        side: const BorderSide(color: AppColors.brownButton),
+                        minimumSize: const Size(44, 44),
+                      ),
+                      icon: Icon(
+                        isFavorite ? Icons.favorite : Icons.favorite_border,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      final tripId = photo.tripId;
+                      if (tripId != null && tripId.isNotEmpty) {
+                        context.go('${AppRoutes.history}/$tripId');
+                      }
+                    },
+                    child: const Text('旅の記録を見る'),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('閉じる'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

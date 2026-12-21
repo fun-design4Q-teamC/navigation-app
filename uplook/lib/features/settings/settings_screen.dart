@@ -137,12 +137,12 @@ class SettingsScreen extends ConsumerWidget {
       }
       return;
     }
-    await ref.read(notificationControllerProvider).showTest();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('テスト通知を送りました')),
+        const SnackBar(content: Text('5秒後にテスト通知を送ります')),
       );
     }
+    await ref.read(notificationControllerProvider).showTest();
   }
 
   void _openLicenses(BuildContext context) {

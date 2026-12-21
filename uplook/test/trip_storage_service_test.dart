@@ -44,4 +44,22 @@ void main() {
     expect(records.first.id, 'trip-saved');
     expect(records.first.title, '金森さんぽ');
   });
+
+  test('1件削除しても残りの履歴は残る', () async {
+    const service = TripStorageService();
+    await service.loadAll();
+    await service.delete('trip-20260928');
+    final records = await service.loadAll();
+    expect(records, hasLength(2));
+    expect(records.any((record) => record.id == 'trip-20260928'), isFalse);
+    expect(records.any((record) => record.id == 'trip-20261014'), isTrue);
+  });
+
+  test('すべて削除した履歴はダミーを戻さない', () async {
+    const service = TripStorageService();
+    await service.loadAll();
+    await service.deleteAll();
+    final records = await service.loadAll();
+    expect(records, isEmpty);
+  });
 }

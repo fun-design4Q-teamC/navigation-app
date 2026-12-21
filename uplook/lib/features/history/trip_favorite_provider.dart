@@ -68,6 +68,19 @@ class TripFavoriteController extends AsyncNotifier<List<FavoritePhoto>> {
     await ref.read(favoriteStorageServiceProvider).saveAll(next);
     state = AsyncData(next);
   }
+
+  Future<void> removeForTrips(Set<String> tripIds) async {
+    if (tripIds.isEmpty) {
+      return;
+    }
+    final current = [...(state.value ?? await future)];
+    final next = [
+      for (final photo in current)
+        if (photo.tripId == null || !tripIds.contains(photo.tripId)) photo,
+    ];
+    await ref.read(favoriteStorageServiceProvider).saveAll(next);
+    state = AsyncData(next);
+  }
 }
 
 final tripFavoritePhotosProvider =

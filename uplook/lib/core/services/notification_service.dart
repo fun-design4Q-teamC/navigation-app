@@ -1,12 +1,15 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'settings_service.dart';
 
 bool get _inWidgetTest {
   final name = WidgetsBinding.instance.runtimeType.toString();
-  return name.contains('AutomatedTestWidgetsFlutterBinding');
+  return name.contains('TestWidgetsFlutterBinding') ||
+      name.contains('IntegrationTestWidgetsFlutterBinding');
 }
 
 /// ローカル通知。設定の通知がオンのときだけ送る。
@@ -38,6 +41,7 @@ class NotificationService {
       defaultPresentList: true,
     );
     try {
+      tzdata.initializeTimeZones();
       await _plugin.initialize(
         settings: const InitializationSettings(iOS: darwin, macOS: darwin),
       );
@@ -67,12 +71,31 @@ class NotificationService {
     }
   }
 
-  Future<void> showTest() {
-    return _show(
-      id: testId,
-      title: 'uplook',
-      body: '通知のテストです。案内中の接近や再開のお知らせが届きます。',
-    );
+  Future<void> showTest() async {
+    if (_inWidgetTest) {
+      return;
+    }
+    await initialize();
+    try {
+      await _plugin.cancel(id: testId);
+      await _plugin.zonedSchedule(
+        id: testId,
+        title: 'uplook',
+        body: '通知のテストです。案内中の接近や再開のお知らせが届きます。',
+        scheduledDate: tz.TZDateTime.now(tz.UTC).add(const Duration(seconds: 5)),
+        notificationDetails: const NotificationDetails(
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentSound: true,
+            presentList: true,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+    } on Object {
+      // 権限拒否や未初期化でもクラッシュさせない。
+    }
   }
 
   Future<void> showCheckpointApproach() {

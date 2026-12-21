@@ -324,13 +324,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       pageBuilder: (context, animation, secondaryAnimation) {
         return _PhotoDetailDialog(
           photo: photo,
-          isFavorite: ref
-              .read(homeControllerProvider)
-              .favoritePhotoIds
-              .contains(photo.id),
           onToggleFavorite: () {
             ref.read(hapticsProvider).selection();
+            final wasFavorite = ref
+                .read(homeControllerProvider)
+                .favoritePhotoIds
+                .contains(photo.id);
             ref.read(homeControllerProvider.notifier).toggleFavorite(photo.id);
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    wasFavorite ? 'お気に入りを解除しました' : 'お気に入りに登録しました',
+                  ),
+                ),
+              );
           },
           onShowOnMap: () {
             Navigator.of(context).pop();
@@ -600,10 +609,11 @@ class _FavoritesSheetState extends State<_FavoritesSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 2),
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
                 itemCount: widget.photos.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
@@ -766,24 +776,26 @@ class _SpotSheet extends StatelessWidget {
   }
 }
 
-class _PhotoDetailDialog extends StatelessWidget {
+class _PhotoDetailDialog extends ConsumerWidget {
   const _PhotoDetailDialog({
     required this.photo,
-    required this.isFavorite,
     required this.onToggleFavorite,
     required this.onShowOnMap,
     required this.onGo,
   });
 
   final FavoritePhoto photo;
-  final bool isFavorite;
   final VoidCallback onToggleFavorite;
   final VoidCallback onShowOnMap;
   final VoidCallback onGo;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final isFavorite = ref
+        .watch(homeControllerProvider)
+        .favoritePhotoIds
+        .contains(photo.id);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -818,10 +830,15 @@ class _PhotoDetailDialog extends StatelessWidget {
                     ),
                     IconButton(
                       onPressed: onToggleFavorite,
-                      tooltip: 'お気に入り',
+                      tooltip: isFavorite ? 'お気に入りを解除' : 'お気に入りに登録',
                       style: IconButton.styleFrom(
-                        backgroundColor: AppColors.brownButton,
-                        foregroundColor: AppColors.onBrown,
+                        backgroundColor: isFavorite
+                            ? AppColors.brownButton
+                            : AppColors.surfaceMuted,
+                        foregroundColor: isFavorite
+                            ? AppColors.onBrown
+                            : AppColors.brownButton,
+                        side: const BorderSide(color: AppColors.brownButton),
                         minimumSize: const Size(44, 44),
                       ),
                       icon: Icon(
@@ -829,6 +846,15 @@ class _PhotoDetailDialog extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                Text(
+                  isFavorite ? 'お気に入りに登録済み' : 'お気に入りから外れています',
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: isFavorite
+                        ? AppColors.brownButton
+                        : AppColors.textSecondary,
+                  ),
                 ),
                 Text(_formatDateTime(photo.capturedAt), style: textTheme.bodySmall),
                 Text(photo.address, style: textTheme.bodySmall),
