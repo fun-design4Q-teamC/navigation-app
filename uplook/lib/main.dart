@@ -3,7 +3,9 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
+import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/navigation/navigation_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,11 +18,46 @@ Future<void> _loadEnv() async {
   await dotenv.load(fileName: '.env', isOptional: true);
 }
 
-class UplookApp extends ConsumerWidget {
+class UplookApp extends ConsumerStatefulWidget {
   const UplookApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<UplookApp> createState() => _UplookAppState();
+}
+
+class _UplookAppState extends ConsumerState<UplookApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(notificationServiceProvider).initialize();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final guiding = ref.read(navigationSessionStartedProvider);
+    final notifications = ref.read(notificationControllerProvider);
+    if (!guiding) {
+      return;
+    }
+    if (state == AppLifecycleState.paused) {
+      notifications.showGuidanceInProgress();
+    } else if (state == AppLifecycleState.resumed) {
+      notifications.cancelGuidance();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
       title: 'uplook',

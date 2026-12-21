@@ -66,9 +66,16 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!-- 徒歩案内で現在地を使う（geolocator）。Phase 0 は使用中のみ。 -->
+	<!-- 徒歩案内で現在地を使う（geolocator）。 -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>現在地を使って、チェックポイントまでの徒歩案内を行います。</string>
+	<!-- 案内中にアプリを閉じても接近通知を届けるため、バックグラウンドでも位置を使います。 -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>ルート案内中は、アプリを閉じている間も現在地を確認し、チェックポイントへの接近をお知らせします。</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<!-- 景色の照合でカメラを起動する（camera）。 -->
 	<key>NSCameraUsageDescription</key>
 	<string>景色の照合のため、カメラで写真を撮影します。</string>

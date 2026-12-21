@@ -11,9 +11,12 @@ import '../../core/models/checkpoint.dart';
 import '../../core/models/geo_point.dart';
 import '../../core/models/route_plan.dart';
 import '../../core/router/app_router.dart';
+import '../../core/services/haptics_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/verification_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/checkpoint_stage_layout.dart';
+import '../../core/widgets/permission_dialog.dart';
 import '../../core/widgets/primary_button.dart';
 import '../navigation/navigation_providers.dart';
 import 'pass_map.dart';
@@ -35,7 +38,7 @@ bool get _isIosSimulator {
 
 enum _CameraPhase { preview, verifying, success, retry, passMap, finalClear }
 
-/// チェックポイントの登録。カメラ撮影と2段階ゲート判定を扱う。
+/// チェックポイントの照合。カメラ撮影と2段階ゲート判定を扱う。
 class CameraScreen extends ConsumerStatefulWidget {
   const CameraScreen({super.key});
 
@@ -116,6 +119,11 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
         _cameraReady = false;
         _forceStage1Pass = true;
       });
+      await showPermissionSettingsDialog(
+        context: context,
+        title: 'カメラを使えません',
+        message: '景色の照合にはカメラの許可が必要です。設定アプリでカメラを許可してください。',
+      );
     }
   }
 
@@ -134,7 +142,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
           longitude: fallback.longitude,
           heading: progress.current.heading,
         );
-        _heading = progress.current.heading;
+        _heading = progress.viewHeading;
         _forceStage1Pass = true;
       });
       return;
@@ -170,6 +178,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     if (_busy || _phase != _CameraPhase.preview) {
       return;
     }
+    await ref.read(hapticsProvider).light();
     setState(() {
       _busy = true;
       _phase = _CameraPhase.verifying;
@@ -186,7 +195,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
       final progress = ref.read(navigationProgressProvider);
       final result = await _verification
           .verify(
-            target: progress.current,
+            target: progress.currentViewTarget,
             fix: _fix,
             heading: _heading ?? _fix.heading,
             capturedBytes: bytes,
@@ -222,6 +231,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
             : _CameraPhase.retry;
       });
       if (result.passed) {
+        await ref.read(hapticsProvider).heavy();
         ref
             .read(tripCaptureProvider.notifier)
             .add(
@@ -233,11 +243,14 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
                 matchPercent: result.matchPercent,
               ),
             );
+      } else {
+        await ref.read(hapticsProvider).error();
       }
     } on Object {
       if (!mounted) {
         return;
       }
+      await ref.read(hapticsProvider).error();
       setState(() {
         _busy = false;
         _phase = _CameraPhase.retry;
@@ -304,10 +317,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(navigationProgressProvider);
-    final target = progress.current;
+    final target = progress.currentViewTarget;
     final photoUrl = _inWidgetTest
         ? null
-        : ref.read(streetViewServiceProvider).imageUrl(target);
+        : ref.read(streetViewServiceProvider).imageUrl(
+              target,
+              heading: progress.viewHeading,
+            );
 
     if (_phase == _CameraPhase.passMap) {
       return _PassMapScaffold(
@@ -322,9 +338,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('チェックポイントの登録'),
+        title: const Text('チェックポイントの照合'),
         leading: IconButton(
-          tooltip: '閉じる',
+          tooltip: '戻る',
           onPressed: () {
             if (context.canPop()) {
               context.pop();
@@ -332,89 +348,75 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
               context.go(AppRoutes.navigation);
             }
           },
-          icon: const Icon(Icons.close),
+          icon: const Icon(Icons.arrow_back),
         ),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-              child: _StatusCard(
+        child: CheckpointStageLayout(
+          header: Column(
+            children: [
+              _StatusCard(
                 phase: _phase,
                 result: _result,
                 isLast: progress.isLast,
               ),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final side = constraints.maxWidth < constraints.maxHeight
-                      ? constraints.maxWidth
-                      : constraints.maxHeight;
-                  return Center(
-                    child: SizedBox(
-                      width: side,
-                      height: side,
-                      child: _PreviewStage(
-                        phase: _phase,
-                        cameraReady: _cameraReady,
-                        controller: _controller,
-                        capturedBytes: _capturedBytes,
-                        overlayVisible: _overlayVisible,
-                        targetUrl: photoUrl,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (_phase != _CameraPhase.preview)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _HintChip(
-                  label: switch (_phase) {
-                    _CameraPhase.retry => '案内に戻って撮り直す',
-                    _CameraPhase.verifying => '撮影した写真を照合しています',
-                    _ => '撮影した写真を確認しました',
-                  },
+              if (kDebugMode && _phase == _CameraPhase.preview)
+                _DebugBar(
+                  forceStage1Pass: _forceStage1Pass,
+                  onForceChanged: (value) =>
+                      setState(() => _forceStage1Pass = value),
+                  onForceRetry: () => _onShutter(forceRetry: true),
                 ),
-              ),
-            if (kDebugMode && _phase == _CameraPhase.preview)
-              _DebugBar(
-                forceStage1Pass: _forceStage1Pass,
-                onForceChanged: (value) =>
-                    setState(() => _forceStage1Pass = value),
-                onForceRetry: () => _onShutter(forceRetry: true),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
-              child: _BottomBar(
-                phase: _phase,
-                isLast: progress.isLast,
-                onShutter: _onShutter,
-                onRetry: _retry,
-                onOverlayChanged: (visible) =>
-                    setState(() => _overlayVisible = visible),
-                onSkip: _confirmSkip,
-                onNext: () {
-                  _advanceTimer?.cancel();
-                  if (_phase == _CameraPhase.finalClear) {
-                    context.go(AppRoutes.goal);
-                    return;
-                  }
-                  setState(() => _phase = _CameraPhase.passMap);
-                  _advanceTimer = Timer(const Duration(milliseconds: 2500), () {
-                    if (!mounted) {
-                      return;
-                    }
-                    ref.read(navigationProgressProvider.notifier).advance();
-                    context.pop();
-                  });
-                },
-              ),
+            ],
+          ),
+          stage: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: _PreviewStage(
+              phase: _phase,
+              cameraReady: _cameraReady,
+              controller: _controller,
+              capturedBytes: _capturedBytes,
+              overlayVisible: _overlayVisible,
+              targetUrl: photoUrl,
             ),
-          ],
+          ),
+          footer: _phase == _CameraPhase.preview
+              ? const SizedBox.shrink()
+              : Center(
+                  child: _HintChip(
+                    label: switch (_phase) {
+                      _CameraPhase.retry => '案内に戻って撮り直す',
+                      _CameraPhase.verifying => '撮影した写真を照合しています',
+                      _ => '撮影した写真を確認しました',
+                    },
+                  ),
+                ),
+          actions: _BottomBar(
+            phase: _phase,
+            isLast: progress.isLast,
+            onShutter: _onShutter,
+            onRetry: _retry,
+            onOverlayChanged: (visible) {
+              ref.read(hapticsProvider).selection();
+              setState(() => _overlayVisible = visible);
+            },
+            onSkip: _confirmSkip,
+            onNext: () {
+              _advanceTimer?.cancel();
+              if (_phase == _CameraPhase.finalClear) {
+                context.go(AppRoutes.goal);
+                return;
+              }
+              setState(() => _phase = _CameraPhase.passMap);
+              _advanceTimer = Timer(const Duration(milliseconds: 2500), () {
+                if (!mounted) {
+                  return;
+                }
+                ref.read(navigationProgressProvider.notifier).advance();
+                context.pop();
+              });
+            },
+          ),
         ),
       ),
     );
@@ -789,8 +791,8 @@ class _BottomBar extends StatelessWidget {
             onTap: phase == _CameraPhase.preview ? onShutter : null,
             key: const Key('camera-shutter'),
             child: Container(
-              width: 90,
-              height: 90,
+              width: 84,
+              height: 84,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: AppColors.brown,

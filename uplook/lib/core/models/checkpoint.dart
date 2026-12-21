@@ -21,4 +21,20 @@ class Checkpoint {
 
   /// 次の地点へ向かう方角。北を 0 とした時計回りの角度。
   final double heading;
+
+  Checkpoint copyWith({
+    String? targetViewLabel,
+    double? heading,
+  }) {
+    return Checkpoint(
+      id: id,
+      name: name,
+      area: area,
+      latitude: latitude,
+      longitude: longitude,
+      targetViewLabel: targetViewLabel ?? this.targetViewLabel,
+      order: order,
+      heading: heading ?? this.heading,
+    );
+  }
 }

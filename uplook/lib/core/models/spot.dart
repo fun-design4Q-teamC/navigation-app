@@ -12,6 +12,7 @@ class Spot {
     required this.phoneNumber,
     required this.walkMinutes,
     this.isOpen = true,
+    this.photoUrl,
   });
 
   final String id;
@@ -25,4 +26,5 @@ class Spot {
   final String phoneNumber;
   final int walkMinutes;
   final bool isOpen;
+  final String? photoUrl;
 }

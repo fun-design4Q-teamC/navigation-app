@@ -8,6 +8,14 @@ import '../../core/theme/app_colors.dart';
 
 /// 地図ピン用の小さなビットマップを作る。
 abstract final class MapMarkerFactory {
+  /// 写真マーカー画像に対する、上辺の赤い点の位置。
+  static const photoPinSize = Size(108, 120);
+  static const photoPinDot = Offset(54, 12);
+  static final photoPinAnchor = Offset(
+    photoPinDot.dx / photoPinSize.width,
+    photoPinDot.dy / photoPinSize.height,
+  );
+
   static Future<BitmapDescriptor> photoPin({
     required bool highlighted,
     Uint8List? photoBytes,
@@ -30,7 +38,7 @@ abstract final class MapMarkerFactory {
   }) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    const size = Size(108, 120);
+    const size = photoPinSize;
     final frame = RRect.fromRectAndRadius(
       Rect.fromLTWH(8, 16, size.width - 16, size.height - 24),
       const Radius.circular(12),
@@ -62,7 +70,7 @@ abstract final class MapMarkerFactory {
       image.dispose();
     }
     canvas.drawCircle(
-      const Offset(54, 12),
+      photoPinDot,
       10,
       Paint()..color = AppColors.pin,
     );
