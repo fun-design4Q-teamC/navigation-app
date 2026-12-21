@@ -15,12 +15,14 @@ class TripRecapView extends ConsumerStatefulWidget {
     this.footer,
     this.onRecordChanged,
     this.onEnsureSaved,
+    this.bottomInset = 24,
   });
 
   final TripRecord record;
   final Widget? footer;
   final ValueChanged<TripRecord>? onRecordChanged;
   final Future<void> Function()? onEnsureSaved;
+  final double bottomInset;
 
   @override
   ConsumerState<TripRecapView> createState() => _TripRecapViewState();
@@ -64,7 +66,7 @@ class _TripRecapViewState extends ConsumerState<TripRecapView> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
+      padding: EdgeInsets.fromLTRB(0, 8, 0, widget.bottomInset),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -113,42 +115,6 @@ class _TripRecapViewState extends ConsumerState<TripRecapView> {
             record: _record,
             expanded: _timelineOpen,
             onToggle: () => setState(() => _timelineOpen = !_timelineOpen),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceBanner,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.workspace_premium_outlined,
-                    color: AppColors.brownButton,
-                    size: 32,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('旅スタイル診断', style: textTheme.bodySmall),
-                        Text(
-                          '「${_record.styleLabel}」タイプ',
-                          style: textTheme.titleMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
         const SizedBox(height: 16),

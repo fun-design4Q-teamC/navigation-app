@@ -31,6 +31,7 @@ void main() {
     expect(find.text('履歴を検索'), findsOneWidget);
     expect(find.text('新しい順'), findsOneWidget);
     expect(find.text('函館山・教会群'), findsOneWidget);
+    expect(find.text('記録を削除'), findsNothing);
 
     await tester.enterText(find.byType(TextField), '五稜郭');
     await tester.pumpAndSettle();
@@ -51,7 +52,8 @@ void main() {
     expect(find.text('ルート記録'), findsOneWidget);
     expect(find.text('GOAL! 目的地に到着'), findsOneWidget);
     expect(find.text('元町公園'), findsWidgets);
-    expect(find.textContaining('バランス探検家'), findsOneWidget);
+    expect(find.text('旅スタイル診断'), findsNothing);
+    expect(find.textContaining('バランス探検家'), findsNothing);
     expect(find.text('撮影時間'), findsOneWidget);
     await tester.tap(find.text('撮影時間'));
     await tester.pumpAndSettle();
@@ -59,6 +61,12 @@ void main() {
     await tester.tap(find.text('撮影時間'));
     await tester.pumpAndSettle();
     expect(find.text('スタート'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('記録を削除'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('記録を削除'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('函館山ロープウェイ'),
@@ -103,6 +111,42 @@ void main() {
     await tester.tap(find.text('地図'));
     await tester.pumpAndSettle();
     expect(find.text('場所を検索'), findsOneWidget);
+  });
+
+  testWidgets('旅の記録を1件ずつ削除できる', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const ProviderScope(child: UplookApp()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('履歴'));
+    await tester.pumpAndSettle();
+    expect(find.text('函館山・教会群'), findsOneWidget);
+    expect(find.text('函館元町・ベイエリア'), findsOneWidget);
+    expect(find.text('記録を削除'), findsNothing);
+
+    await tester.tap(find.text('函館山・教会群'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('記録を削除'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('記録を削除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('記録を削除'));
+    await tester.pumpAndSettle();
+    expect(find.text('この旅の記録を削除しますか？削除した記録は元に戻せません。'), findsOneWidget);
+    await tester.tap(find.text('削除する'));
+    await tester.pumpAndSettle();
+    expect(find.text('旅の記録を削除しました'), findsOneWidget);
+    expect(find.text('旅の履歴'), findsOneWidget);
+    expect(find.text('函館山・教会群'), findsNothing);
+    expect(find.text('函館元町・ベイエリア'), findsOneWidget);
+    expect(find.text('五稜郭・散策'), findsOneWidget);
   });
 
   testWidgets('検索・スポット詳細・電話確認・ここへ行くが動く', (tester) async {
@@ -155,6 +199,22 @@ void main() {
     await tester.tap(find.text('末広町・街角').first);
     await tester.pumpAndSettle();
     expect(find.text('撮影地点を地図で表示'), findsOneWidget);
+    expect(find.text('お気に入りに登録済み'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+
+    await tester.tap(find.byTooltip('お気に入りを解除'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('お気に入りを解除しました'), findsOneWidget);
+    expect(find.text('お気に入りから外れています'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border), findsWidgets);
+    expect(find.byTooltip('お気に入りに登録'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('お気に入りに登録'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('お気に入りに登録しました'), findsOneWidget);
+    expect(find.text('お気に入りに登録済み'), findsOneWidget);
 
     await tester.tap(find.text('ここへ行く'));
     await tester.pumpAndSettle();
@@ -261,7 +321,7 @@ void main() {
     expect(find.text('チェックポイントの照合'), findsOneWidget);
   });
 
-  testWidgets('ゴール画面に所要時間・診断・保存ボタンが出る', (tester) async {
+  testWidgets('ゴール画面に所要時間と保存ボタンが出る', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.resetPhysicalSize);
@@ -285,7 +345,8 @@ void main() {
     expect(find.text('ヘルプ'), findsOneWidget);
     expect(find.text('通過ルートの地図'), findsOneWidget);
     expect(find.text('スタート'), findsOneWidget);
-    expect(find.textContaining('マイペース散策家'), findsOneWidget);
+    expect(find.text('旅スタイル診断'), findsNothing);
+    expect(find.textContaining('マイペース散策家'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('記録を保存して履歴へ'),
       240,

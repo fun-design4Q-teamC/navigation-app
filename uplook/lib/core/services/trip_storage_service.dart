@@ -55,9 +55,6 @@ class TripStorageService {
           );
         }
       }
-      if (records.isEmpty) {
-        return await _seed();
-      }
       return records;
     } on Object {
       return await dummyRecords();
@@ -82,6 +79,66 @@ class TripStorageService {
         if (item.id != stored.id) item,
     ];
     await _writeAll(next);
+  }
+
+  Future<void> delete(String tripId) async {
+    final current = await loadAll();
+    TripRecord? target;
+    for (final record in current) {
+      if (record.id == tripId) {
+        target = record;
+        break;
+      }
+    }
+    if (target == null) {
+      return;
+    }
+    await _deletePhotos(target);
+    await _writeAll([
+      for (final record in current)
+        if (record.id != tripId) record,
+    ]);
+  }
+
+  Future<void> deleteAll() async {
+    final current = await loadAll();
+    for (final record in current) {
+      await _deletePhotos(record);
+    }
+    await _writeAll(const []);
+  }
+
+  Future<void> _deletePhotos(TripRecord record) async {
+    for (final visit in record.visits) {
+      final path = visit.photoPath;
+      if (path == null || path.isEmpty) {
+        continue;
+      }
+      _memoryPhotos.remove(path);
+      if (path.startsWith('memory:') || _inWidgetTest) {
+        continue;
+      }
+      try {
+        final file = File(path);
+        if (file.existsSync()) {
+          await file.delete();
+        }
+      } on Object {
+        // 写真ファイルを消せなくても履歴の削除は続ける。
+      }
+    }
+    if (_inWidgetTest) {
+      return;
+    }
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/trips/${record.id}');
+      if (folder.existsSync()) {
+        await folder.delete(recursive: true);
+      }
+    } on Object {
+      // フォルダ削除に失敗しても履歴の削除は続ける。
+    }
   }
 
   Future<TripRecord> _persistPhotos(TripRecord record) async {
