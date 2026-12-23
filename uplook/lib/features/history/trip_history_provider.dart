@@ -44,3 +44,29 @@ class TripClockController extends Notifier<DateTime?> {
 final tripClockProvider = NotifierProvider<TripClockController, DateTime?>(
   TripClockController.new,
 );
+
+class EarlyEndLocation {
+  const EarlyEndLocation({
+    required this.latitude,
+    required this.longitude,
+    required this.name,
+  });
+
+  final double latitude;
+  final double longitude;
+  final String name;
+}
+
+class EarlyEndController extends Notifier<EarlyEndLocation?> {
+  @override
+  EarlyEndLocation? build() => null;
+
+  void mark(EarlyEndLocation location) => state = location;
+
+  void reset() => state = null;
+}
+
+/// 途中で記録して終了したときの地点。通常のゴールでは null。
+final earlyEndProvider = NotifierProvider<EarlyEndController, EarlyEndLocation?>(
+  EarlyEndController.new,
+);

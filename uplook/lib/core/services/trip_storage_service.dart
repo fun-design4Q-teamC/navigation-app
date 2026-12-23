@@ -1,15 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/favorite_photo.dart';
 import '../models/geo_point.dart';
 import '../models/trip_record.dart';
-import '../theme/app_colors.dart';
+import 'favorite_storage_service.dart';
 import 'trip_style.dart';
 
 bool get _inWidgetTest {
@@ -17,18 +16,15 @@ bool get _inWidgetTest {
   return name.contains('AutomatedTestWidgetsFlutterBinding');
 }
 
-/// 1x1 の生成りPNG。ウィジェットテストで dart:ui の画像化を避ける。
-final _fallbackPhoto = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-);
-
 /// 完了した旅記録を端末内へ保存・読み込みする。
 class TripStorageService {
   const TripStorageService();
 
   static const _prefsKey = 'trip_records_v1';
+  static const _migrationKey = 'trip_records_dummy_20261222';
+  static const dummyTripId = 'trip-20261222';
   static final _memoryPhotos = <String, Uint8List>{};
-  static const _dummyIds = {
+  static const _oldDummyIds = {
     'trip-20261014',
     'trip-20260928',
     'trip-20260815',
@@ -38,7 +34,11 @@ class TripStorageService {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_prefsKey);
+      final migrated = prefs.getBool(_migrationKey) ?? false;
       if (raw == null || raw.isEmpty) {
+        if (migrated) {
+          return const [];
+        }
         return await _seed();
       }
       final decoded = jsonDecode(raw);
@@ -48,14 +48,16 @@ class TripStorageService {
       final records = <TripRecord>[];
       for (final item in decoded) {
         if (item is Map) {
-          records.add(
-            await _hydrate(
-              TripRecord.fromJson(Map<String, Object?>.from(item)),
-            ),
-          );
+          records.add(TripRecord.fromJson(Map<String, Object?>.from(item)));
         }
       }
-      return records;
+      final current = migrated ? records : await _migrate(records, prefs);
+      final hydrated = <TripRecord>[];
+      for (final record in current) {
+        hydrated.add(await _hydrate(record));
+      }
+      await _syncDummyFavorites(hydrated);
+      return hydrated;
     } on Object {
       return await dummyRecords();
     }
@@ -67,7 +69,62 @@ class TripStorageService {
       seeded.add(await _persistPhotos(record));
     }
     await _writeAll(seeded);
+    await _markMigrated();
     return seeded;
+  }
+
+  /// 以前のダミー3件を外し、2026.12.22 の記録を一度だけ入れる。
+  Future<List<TripRecord>> _migrate(
+    List<TripRecord> records,
+    SharedPreferences prefs,
+  ) async {
+    final removed = [
+      for (final record in records)
+        if (_oldDummyIds.contains(record.id)) record,
+    ];
+    for (final record in removed) {
+      await _deletePhotos(record);
+    }
+    await _removeOldFavorites();
+
+    final next = <TripRecord>[
+      for (final record in records)
+        if (!_oldDummyIds.contains(record.id)) record,
+    ];
+    if (!next.any((record) => record.id == dummyTripId)) {
+      for (final record in await dummyRecords()) {
+        next.add(await _persistPhotos(record));
+      }
+    }
+    await _writeAll(next);
+    await prefs.setBool(_migrationKey, true);
+    return next;
+  }
+
+  Future<void> _markMigrated() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_migrationKey, true);
+    } on Object {
+      // 移行済みの印を残せなくても、読み込みは続ける。
+    }
+  }
+
+  Future<void> _removeOldFavorites() async {
+    try {
+      const favorites = FavoriteStorageService();
+      final current = await favorites.loadAll();
+      final next = [
+        for (final photo in current)
+          if (photo.tripId == null || !_oldDummyIds.contains(photo.tripId))
+            photo,
+      ];
+      if (next.length != current.length) {
+        await favorites.saveAll(next);
+      }
+    } on Object {
+      // お気に入りを整理できなくても、旅の記録の移行は続ける。
+    }
   }
 
   Future<void> save(TripRecord record) async {
@@ -98,6 +155,7 @@ class TripStorageService {
       for (final record in current)
         if (record.id != tripId) record,
     ]);
+    await _markMigrated();
   }
 
   Future<void> deleteAll() async {
@@ -106,6 +164,7 @@ class TripStorageService {
       await _deletePhotos(record);
     }
     await _writeAll(const []);
+    await _markMigrated();
   }
 
   Future<void> _deletePhotos(TripRecord record) async {
@@ -149,7 +208,13 @@ class TripStorageService {
         visits.add(visit);
         continue;
       }
-      final path = await _writePhoto(record.id, visit.checkpointId, bytes);
+      final extension = record.id == dummyTripId ? 'jpg' : 'png';
+      final path = await _writePhoto(
+        record.id,
+        visit.checkpointId,
+        bytes,
+        extension: extension,
+      );
       if (path != null) {
         _memoryPhotos[path] = bytes;
       }
@@ -160,26 +225,74 @@ class TripStorageService {
 
   Future<TripRecord> _hydrate(TripRecord record) async {
     final visits = <TripCheckpointVisit>[];
+    var restored = false;
     for (final visit in record.visits) {
       final path = visit.photoPath;
-      if (path == null || path.isEmpty) {
-        if (_dummyIds.contains(record.id)) {
-          visits.add(visit.copyWith(photoBytes: await _dummyPhoto()));
-        } else {
-          visits.add(visit);
-        }
-        continue;
+      Uint8List? bytes;
+      if (path != null && path.isNotEmpty) {
+        bytes = await _readPhoto(path);
       }
-      final bytes = await _readPhoto(path);
+      if (record.id == dummyTripId) {
+        final bundled = await _assetPhoto(visit.checkpointId);
+        if (bundled != null &&
+            bundled.isNotEmpty &&
+            !_sameBytes(bytes, bundled)) {
+          final storedPath = await _writePhoto(
+            record.id,
+            visit.checkpointId,
+            bundled,
+            extension: 'jpg',
+          );
+          if (storedPath != null) {
+            _memoryPhotos[storedPath] = bundled;
+          }
+          visits.add(
+            visit.copyWith(photoPath: storedPath, photoBytes: bundled),
+          );
+          restored = true;
+          continue;
+        }
+      }
       if (bytes != null) {
         visits.add(visit.copyWith(photoBytes: bytes));
-      } else if (_dummyIds.contains(record.id)) {
-        visits.add(visit.copyWith(photoBytes: await _dummyPhoto()));
       } else {
         visits.add(visit);
       }
     }
-    return record.copyWith(visits: visits);
+    final hydrated = record.copyWith(visits: visits);
+    if (restored) {
+      await _replaceStored(hydrated);
+    }
+    return hydrated;
+  }
+
+  Future<void> _replaceStored(TripRecord record) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prefsKey);
+      if (raw == null || raw.isEmpty) {
+        return;
+      }
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) {
+        return;
+      }
+      final next = <Map<String, Object?>>[];
+      for (final item in decoded) {
+        if (item is! Map) {
+          continue;
+        }
+        final map = Map<String, Object?>.from(item);
+        if (map['id'] == record.id) {
+          next.add(record.toJson());
+        } else {
+          next.add(map);
+        }
+      }
+      await prefs.setString(_prefsKey, jsonEncode(next));
+    } on Object {
+      // 保存先を更新できなくても、読み込んだ画像は表示する。
+    }
   }
 
   Future<void> _writeAll(List<TripRecord> records) async {
@@ -197,8 +310,9 @@ class TripStorageService {
   Future<String?> _writePhoto(
     String tripId,
     String checkpointId,
-    Uint8List bytes,
-  ) async {
+    Uint8List bytes, {
+    String extension = 'png',
+  }) async {
     if (_inWidgetTest) {
       return 'memory:$tripId:$checkpointId';
     }
@@ -206,7 +320,7 @@ class TripStorageService {
       final dir = await getApplicationDocumentsDirectory();
       final folder = Directory('${dir.path}/trips/$tripId');
       await folder.create(recursive: true);
-      final file = File('${folder.path}/$checkpointId.png');
+      final file = File('${folder.path}/$checkpointId.$extension');
       await file.writeAsBytes(bytes, flush: true);
       return file.path;
     } on Object {
@@ -233,142 +347,149 @@ class TripStorageService {
     }
   }
 
-  /// 初回起動でも履歴が空にならない函館のダミー記録。
+  bool _sameBytes(Uint8List? left, Uint8List right) {
+    if (left == null || left.length != right.length) {
+      return false;
+    }
+    for (var i = 0; i < left.length; i++) {
+      if (left[i] != right[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _syncDummyFavorites(List<TripRecord> records) async {
+    TripRecord? dummy;
+    for (final record in records) {
+      if (record.id == dummyTripId) {
+        dummy = record;
+        break;
+      }
+    }
+    if (dummy == null) {
+      return;
+    }
+    try {
+      const favorites = FavoriteStorageService();
+      final current = await favorites.loadAll();
+      var changed = false;
+      final next = <FavoritePhoto>[];
+      for (final photo in current) {
+        Uint8List? replacement;
+        if (photo.tripId == dummyTripId && photo.checkpointId != null) {
+          for (final visit in dummy.visits) {
+            if (visit.checkpointId == photo.checkpointId) {
+              replacement = visit.photoBytes;
+              break;
+            }
+          }
+        }
+        if (replacement != null &&
+            replacement.isNotEmpty &&
+            !_sameBytes(photo.photoBytes, replacement)) {
+          next.add(photo.copyWith(photoBytes: replacement));
+          changed = true;
+        } else {
+          next.add(photo);
+        }
+      }
+      if (changed) {
+        await favorites.saveAll(next);
+      }
+    } on Object {
+      // お気に入り画像を更新できなくても、旅の記録の表示は続ける。
+    }
+  }
+
+  Future<Uint8List?> _assetPhoto(String checkpointId) async {
+    try {
+      final data = await rootBundle.load(
+        'assets/dummy_trips/$dummyTripId/$checkpointId.jpg',
+      );
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// 初回から入っている、函館駅から赤レンガ倉庫への旅の記録。
   Future<List<TripRecord>> dummyRecords() async {
-    final photo = await _dummyPhoto();
+    const checkpoints = <(String, String, double, double)>[
+      ('cp-01', 'チェックポイント 1', 41.77349, 140.72653),
+      ('cp-02', 'チェックポイント 2', 41.77203, 140.72549),
+      ('cp-03', 'チェックポイント 3', 41.77078, 140.72450),
+      ('cp-04', 'チェックポイント 4', 41.76860, 140.72212),
+      ('cp-05', 'チェックポイント 5', 41.76697, 140.71997),
+      ('cp-06', 'チェックポイント 6', 41.76672, 140.71953),
+      ('cp-07', 'チェックポイント 7', 41.76623, 140.71887),
+      ('cp-08', 'チェックポイント 8', 41.76677, 140.71831),
+      ('cp-09', 'チェックポイント 9', 41.76678, 140.71823),
+      ('cp-10', 'チェックポイント 10', 41.76667, 140.71800),
+      ('cp-11', '赤レンガ倉庫', 41.76646, 140.71790),
+    ];
+    final start = DateTime(2026, 12, 22, 15, 30);
+    final end = DateTime(2026, 12, 22, 16);
+    final visits = <TripCheckpointVisit>[];
+    for (var i = 0; i < checkpoints.length; i++) {
+      final checkpoint = checkpoints[i];
+      final minutes = (30 * i / (checkpoints.length - 1)).round();
+      visits.add(
+        TripCheckpointVisit(
+          checkpointId: checkpoint.$1,
+          name: checkpoint.$2,
+          latitude: checkpoint.$3,
+          longitude: checkpoint.$4,
+          passedAt: start.add(Duration(minutes: minutes)),
+          photoBytes: await _assetPhoto(checkpoint.$1),
+        ),
+      );
+    }
     return [
-      _dummyTrip(
-        id: 'trip-20261014',
-        date: DateTime(2026, 10, 14, 12, 25),
-        title: '函館元町・ベイエリア',
-        areaName: '函館元町',
-        duration: const Duration(minutes: 75),
-        distanceMeters: 2800,
+      TripRecord(
+        id: dummyTripId,
+        date: end,
+        title: '赤レンガ倉庫',
+        duration: end.difference(start),
+        distanceMeters: 1182,
         helpCount: 0,
-        start: DateTime(2026, 10, 14, 11, 10),
-        photo: photo,
-        points: const [
-          GeoPoint(41.7660, 140.7100),
-          GeoPoint(41.7628, 140.7122),
-          GeoPoint(41.7656, 140.7184),
+        styleLabel: diagnoseTripStyle(0),
+        areaName: '豊川町',
+        destinationName: '赤レンガ倉庫',
+        routePoints: const [
+          GeoPoint(41.77349, 140.72653),
+          GeoPoint(41.77338, 140.72640),
+          GeoPoint(41.77318, 140.72626),
+          GeoPoint(41.77308, 140.72621),
+          GeoPoint(41.77298, 140.72620),
+          GeoPoint(41.77273, 140.72600),
+          GeoPoint(41.77253, 140.72589),
+          GeoPoint(41.77203, 140.72549),
+          GeoPoint(41.77172, 140.72530),
+          GeoPoint(41.77168, 140.72525),
+          GeoPoint(41.77101, 140.72475),
+          GeoPoint(41.77078, 140.72450),
+          GeoPoint(41.77066, 140.72442),
+          GeoPoint(41.77018, 140.72393),
+          GeoPoint(41.76860, 140.72212),
+          GeoPoint(41.76793, 140.72138),
+          GeoPoint(41.76697, 140.71997),
+          GeoPoint(41.76692, 140.71985),
+          GeoPoint(41.76677, 140.71967),
+          GeoPoint(41.76672, 140.71953),
+          GeoPoint(41.76663, 140.71947),
+          GeoPoint(41.76623, 140.71887),
+          GeoPoint(41.76677, 140.71831),
+          GeoPoint(41.76678, 140.71823),
+          GeoPoint(41.76667, 140.71800),
+          GeoPoint(41.76659, 140.71799),
+          GeoPoint(41.76654, 140.71802),
+          GeoPoint(41.76646, 140.71790),
         ],
-        visits: [
-          ('motomachi', '元町公園', 41.7660, 140.7100, DateTime(2026, 10, 14, 11, 10)),
-          ('orthodox', '函館ハリストス正教会', 41.7628, 140.7122, DateTime(2026, 10, 14, 11, 35)),
-          ('kanemori', '金森赤レンガ倉庫', 41.7656, 140.7184, DateTime(2026, 10, 14, 12, 25)),
-        ],
-      ),
-      _dummyTrip(
-        id: 'trip-20260928',
-        date: DateTime(2026, 9, 28, 16, 40),
-        title: '函館山・教会群',
-        areaName: '元町',
-        duration: const Duration(minutes: 110),
-        distanceMeters: 4200,
-        helpCount: 1,
-        start: DateTime(2026, 9, 28, 14, 50),
-        photo: photo,
-        points: const [
-          GeoPoint(41.7590, 140.7040),
-          GeoPoint(41.7628, 140.7122),
-          GeoPoint(41.7660, 140.7100),
-        ],
-        visits: [
-          ('mt-hakodate', '函館山ロープウェイ', 41.7590, 140.7040, DateTime(2026, 9, 28, 14, 50)),
-          ('orthodox', '函館ハリストス正教会', 41.7628, 140.7122, DateTime(2026, 9, 28, 15, 40)),
-          ('motomachi', '元町公園', 41.7660, 140.7100, DateTime(2026, 9, 28, 16, 40)),
-        ],
-      ),
-      _dummyTrip(
-        id: 'trip-20260815',
-        date: DateTime(2026, 8, 15, 15, 10),
-        title: '五稜郭・散策',
-        areaName: '五稜郭',
-        duration: const Duration(minutes: 90),
-        distanceMeters: 3500,
-        helpCount: 3,
-        start: DateTime(2026, 8, 15, 13, 40),
-        photo: photo,
-        points: const [
-          GeoPoint(41.7968, 140.7567),
-          GeoPoint(41.7945, 140.7530),
-          GeoPoint(41.7980, 140.7575),
-        ],
-        visits: [
-          ('goryokaku-tower', '五稜郭タワー', 41.7968, 140.7567, DateTime(2026, 8, 15, 13, 40)),
-          ('goryokaku-park', '五稜郭公園', 41.7945, 140.7530, DateTime(2026, 8, 15, 14, 20)),
-          ('goryokaku-goal', '五稜郭', 41.7980, 140.7575, DateTime(2026, 8, 15, 15, 10)),
-        ],
+        visits: visits,
+        startedAt: start,
+        endedAt: end,
       ),
     ];
-  }
-
-  TripRecord _dummyTrip({
-    required String id,
-    required DateTime date,
-    required String title,
-    required String areaName,
-    required Duration duration,
-    required int distanceMeters,
-    required int helpCount,
-    required DateTime start,
-    required Uint8List photo,
-    required List<GeoPoint> points,
-    required List<(String, String, double, double, DateTime)> visits,
-  }) {
-    return TripRecord(
-      id: id,
-      date: date,
-      title: title,
-      duration: duration,
-      distanceMeters: distanceMeters,
-      helpCount: helpCount,
-      styleLabel: diagnoseTripStyle(helpCount),
-      areaName: areaName,
-      destinationName: visits.isEmpty ? title : visits.last.$2,
-      routePoints: points,
-      startedAt: start,
-      endedAt: date,
-      visits: [
-        for (final visit in visits)
-          TripCheckpointVisit(
-            checkpointId: visit.$1,
-            name: visit.$2,
-            latitude: visit.$3,
-            longitude: visit.$4,
-            passedAt: visit.$5,
-            photoBytes: photo,
-          ),
-      ],
-    );
-  }
-
-  Future<Uint8List> _dummyPhoto() async {
-    if (_inWidgetTest) {
-      return Uint8List.fromList(_fallbackPhoto);
-    }
-    const size = 240;
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.drawRect(
-      const ui.Rect.fromLTWH(0, 0, 240, 240),
-      ui.Paint()..color = AppColors.mapSurface,
-    );
-    canvas.drawRect(
-      const ui.Rect.fromLTWH(0, 150, 240, 90),
-      ui.Paint()..color = AppColors.border,
-    );
-    canvas.drawRect(
-      const ui.Rect.fromLTWH(28, 70, 80, 90),
-      ui.Paint()..color = AppColors.brown,
-    );
-    canvas.drawRect(
-      const ui.Rect.fromLTWH(128, 50, 72, 110),
-      ui.Paint()..color = AppColors.brownButton,
-    );
-    final image = await recorder.endRecording().toImage(size, size);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    return data!.buffer.asUint8List();
   }
 }

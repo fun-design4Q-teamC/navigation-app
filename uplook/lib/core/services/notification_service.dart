@@ -227,3 +227,20 @@ class NotificationController {
 final notificationControllerProvider = Provider<NotificationController>(
   NotificationController.new,
 );
+
+/// 案内中にアプリを閉じた通知を、次に開くまで一度だけにする。
+class GuidanceCloseNoticeController extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  bool get alreadySent => state;
+
+  void markSent() => state = true;
+
+  void reset() => state = false;
+}
+
+final guidanceCloseNoticeProvider =
+    NotifierProvider<GuidanceCloseNoticeController, bool>(
+      GuidanceCloseNoticeController.new,
+    );

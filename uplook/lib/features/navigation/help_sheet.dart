@@ -11,6 +11,7 @@ import '../../core/models/route_plan.dart';
 import '../../core/services/location_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/primary_button.dart';
+import '../home/map_marker_factory.dart';
 
 bool get _inWidgetTest {
   final name = WidgetsBinding.instance.runtimeType.toString();
@@ -35,14 +36,13 @@ class HelpSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
+    final sheetHeight = MediaQuery.sizeOf(context).height * 0.70;
+    return SizedBox(
+      height: sheetHeight,
+      child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
@@ -62,8 +62,7 @@ class HelpSheet extends StatelessWidget {
               const SizedBox(height: 6),
               Text('直前の写真を見ながら、目印を探しましょう。', style: textTheme.bodyMedium),
               const SizedBox(height: 12),
-              SizedBox(
-                height: 280,
+              Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: _HelpMap(
@@ -105,11 +104,28 @@ class _HelpMap extends StatefulWidget {
 
 class _HelpMapState extends State<_HelpMap> {
   GoogleMapController? _controller;
+  BitmapDescriptor? _currentIcon;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentIcon();
+  }
 
   @override
   void dispose() {
     _controller?.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadCurrentIcon() async {
+    if (_inWidgetTest) {
+      return;
+    }
+    final icon = await MapMarkerFactory.currentLocation();
+    if (mounted) {
+      setState(() => _currentIcon = icon);
+    }
   }
 
   @override
@@ -151,7 +167,7 @@ class _HelpMapState extends State<_HelpMap> {
         target: LatLng(widget.fix.latitude, widget.fix.longitude),
         zoom: 15.4,
       ),
-      myLocationEnabled: widget.fix.fromDevice,
+      myLocationEnabled: true,
       myLocationButtonEnabled: false,
       compassEnabled: false,
       zoomControlsEnabled: false,
@@ -164,14 +180,14 @@ class _HelpMapState extends State<_HelpMap> {
         Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
       },
       markers: {
-        Marker(
-          markerId: const MarkerId('current'),
-          position: LatLng(widget.fix.latitude, widget.fix.longitude),
-          infoWindow: const InfoWindow(title: '現在地'),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueAzure,
+        if (!widget.fix.fromDevice)
+          Marker(
+            markerId: const MarkerId('current'),
+            position: LatLng(widget.fix.latitude, widget.fix.longitude),
+            anchor: const Offset(0.5, 0.5),
+            infoWindow: const InfoWindow(title: '現在地'),
+            icon: _currentIcon ?? BitmapDescriptor.defaultMarker,
           ),
-        ),
         for (var i = 0; i < widget.plan.checkpoints.length; i++)
           Marker(
             markerId: MarkerId(widget.plan.checkpoints[i].id),

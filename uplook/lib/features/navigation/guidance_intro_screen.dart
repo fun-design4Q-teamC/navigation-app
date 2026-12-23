@@ -13,6 +13,7 @@ import '../../core/models/route_plan.dart';
 import '../../core/router/app_router.dart';
 import '../../core/services/location_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../home/map_marker_factory.dart';
 import '../route_setup/route_plan_provider.dart';
 import 'navigation_providers.dart';
 
@@ -35,6 +36,8 @@ class _GuidanceIntroScreenState extends ConsumerState<GuidanceIntroScreen> {
   StreamSubscription<LocationFix>? _fixSub;
   Timer? _zoomTimer;
   Timer? _finishTimer;
+  BitmapDescriptor? _currentIcon;
+  bool _zoomRequested = false;
   LocationFix _fix = const LocationFix(latitude: 41.7660, longitude: 140.7100);
 
   @override
@@ -65,8 +68,37 @@ class _GuidanceIntroScreenState extends ConsumerState<GuidanceIntroScreen> {
               }
             });
       }
-      _finishTimer = Timer(const Duration(seconds: 5), _goNavigation);
+      _loadCurrentIcon();
+      if (_inWidgetTest) {
+        _startIntroTimers();
+      }
     });
+  }
+
+  void _startIntroTimers() {
+    _zoomTimer?.cancel();
+    _finishTimer?.cancel();
+    _zoomTimer = Timer(const Duration(seconds: 1), _zoomToNextLeg);
+    _finishTimer = Timer(const Duration(seconds: 4), _goNavigation);
+  }
+
+  Future<void> _loadCurrentIcon() async {
+    if (_inWidgetTest) {
+      return;
+    }
+    final icon = await MapMarkerFactory.currentLocation();
+    if (mounted) {
+      setState(() => _currentIcon = icon);
+    }
+  }
+
+  Future<void> _zoomToNextLeg() async {
+    _zoomRequested = true;
+    final controller = _controller;
+    if (!mounted || controller == null) {
+      return;
+    }
+    await _fitPoints(controller, _legPoints());
   }
 
   @override
@@ -176,6 +208,7 @@ class _GuidanceIntroScreenState extends ConsumerState<GuidanceIntroScreen> {
                 target: LatLng(_fix.latitude, _fix.longitude),
                 zoom: 14.2,
               ),
+              myLocationEnabled: true,
               myLocationButtonEnabled: false,
               compassEnabled: false,
               zoomControlsEnabled: false,
@@ -185,14 +218,14 @@ class _GuidanceIntroScreenState extends ConsumerState<GuidanceIntroScreen> {
               rotateGesturesEnabled: false,
               tiltGesturesEnabled: false,
               markers: {
-                Marker(
-                  markerId: const MarkerId('current'),
-                  position: LatLng(_fix.latitude, _fix.longitude),
-                  infoWindow: const InfoWindow(title: '現在地'),
-                  icon: BitmapDescriptor.defaultMarkerWithHue(
-                    BitmapDescriptor.hueAzure,
+                if (!_fix.fromDevice)
+                  Marker(
+                    markerId: const MarkerId('current'),
+                    position: LatLng(_fix.latitude, _fix.longitude),
+                    anchor: const Offset(0.5, 0.5),
+                    infoWindow: const InfoWindow(title: '現在地'),
+                    icon: _currentIcon ?? BitmapDescriptor.defaultMarker,
                   ),
-                ),
                 for (final checkpoint in plan.checkpoints)
                   Marker(
                     markerId: MarkerId(checkpoint.id),
@@ -226,13 +259,13 @@ class _GuidanceIntroScreenState extends ConsumerState<GuidanceIntroScreen> {
                     ...plan.polyline,
                   ];
                   await _fitPoints(controller, overview);
-                  _zoomTimer?.cancel();
-                  _zoomTimer = Timer(const Duration(milliseconds: 1200), () {
-                    if (!mounted || _controller == null) {
-                      return;
-                    }
-                    _fitPoints(_controller!, _legPoints());
-                  });
+                  if (!mounted) {
+                    return;
+                  }
+                  _startIntroTimers();
+                  if (_zoomRequested) {
+                    await _fitPoints(controller, _legPoints());
+                  }
                 });
               },
             ),

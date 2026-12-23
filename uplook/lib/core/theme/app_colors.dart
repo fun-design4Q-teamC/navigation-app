@@ -62,8 +62,14 @@ abstract final class AppColors {
   /// 現在地のハロー。`#D5BDAF` の 24%
   static const locationHalo = Color(0x3DD5BDAF);
 
-  /// 成功。照合通過のアイコン塗りと同じブラウン
-  static const success = Color(0xFFA67C52);
+  /// 成功。照合通過のカードとアイコン `#4F7A45`
+  static const success = Color(0xFF4F7A45);
+
+  /// 通過カードの地 `#E5F0DC`
+  static const successSurface = Color(0xFFE5F0DC);
+
+  /// 通過カードの枠 `#8FB07A`
+  static const successBorder = Color(0xFF8FB07A);
 
   /// エラー。生成り背景で読めるよう濃くした茶
   static const error = Color(0xFF8F3D1F);

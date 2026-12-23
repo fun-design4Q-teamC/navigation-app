@@ -52,6 +52,18 @@ class TripFavoriteController extends AsyncNotifier<List<FavoritePhoto>> {
     state = AsyncData(current);
   }
 
+  Future<void> togglePhoto(FavoritePhoto photo) async {
+    final current = [...(state.value ?? await future)];
+    final index = current.indexWhere((item) => item.id == photo.id);
+    if (index >= 0) {
+      current.removeAt(index);
+    } else {
+      current.add(photo);
+    }
+    await ref.read(favoriteStorageServiceProvider).saveAll(current);
+    state = AsyncData(current);
+  }
+
   Future<void> rename({
     required String tripId,
     required String checkpointId,

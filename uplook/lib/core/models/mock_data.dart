@@ -47,31 +47,17 @@ abstract final class MockData {
 
   static final tripRecords = <TripRecord>[
     TripRecord(
-      id: 'trip-20261014',
-      date: DateTime(2026, 10, 14),
-      title: '函館元町・ベイエリア',
-      duration: const Duration(minutes: 75),
-      distanceMeters: 2800,
+      id: 'trip-20261222',
+      date: DateTime(2026, 12, 22, 16),
+      title: '赤レンガ倉庫',
+      duration: const Duration(minutes: 30),
+      distanceMeters: 1182,
       helpCount: 0,
       styleLabel: 'マイペース散策家',
-    ),
-    TripRecord(
-      id: 'trip-20260928',
-      date: DateTime(2026, 9, 28),
-      title: '函館山・教会群',
-      duration: const Duration(minutes: 110),
-      distanceMeters: 4200,
-      helpCount: 1,
-      styleLabel: '景色優先さんぽ',
-    ),
-    TripRecord(
-      id: 'trip-20260815',
-      date: DateTime(2026, 8, 15),
-      title: '五稜郭・散策',
-      duration: const Duration(minutes: 90),
-      distanceMeters: 3500,
-      helpCount: 0,
-      styleLabel: '公園まわり',
+      areaName: '豊川町',
+      destinationName: '赤レンガ倉庫',
+      startedAt: DateTime(2026, 12, 22, 15, 30),
+      endedAt: DateTime(2026, 12, 22, 16),
     ),
   ];
 
@@ -199,26 +185,5 @@ abstract final class MockData {
     ),
   ];
 
-  static final favoritePhotos = <FavoritePhoto>[
-    FavoritePhoto(
-      id: 'fav-suehiro',
-      title: '末広町・街角',
-      address: '北海道函館市 末広町',
-      latitude: 41.7674,
-      longitude: 140.7152,
-      capturedAt: DateTime(2026, 10, 14, 11, 35),
-      distanceMeters: 1100,
-      spotId: 'kanemori',
-    ),
-    FavoritePhoto(
-      id: 'fav-kanemori',
-      title: '金森赤レンガ倉庫',
-      address: '北海道函館市末広町14-12',
-      latitude: 41.7667,
-      longitude: 140.7168,
-      capturedAt: DateTime(2026, 10, 14, 12, 25),
-      distanceMeters: 280,
-      spotId: 'kanemori',
-    ),
-  ];
+  static final favoritePhotos = <FavoritePhoto>[];
 }

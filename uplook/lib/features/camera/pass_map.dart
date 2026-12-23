@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -8,13 +9,14 @@ import '../../core/models/geo_point.dart';
 import '../../core/models/route_plan.dart';
 import '../../core/services/location_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../home/map_marker_factory.dart';
 
 bool get _inWidgetTest {
   final name = WidgetsBinding.instance.runtimeType.toString();
   return name.contains('AutomatedTestWidgetsFlutterBinding');
 }
 
-/// 通過後に数秒だけ見せる、現在地と通過済みルートの地図。
+/// 通過後に、全体ルートから次チェックポイントへ寄って見せる地図。
 class PassMap extends StatefulWidget {
   const PassMap({
     super.key,
@@ -22,12 +24,14 @@ class PassMap extends StatefulWidget {
     required this.currentIndex,
     required this.fix,
     required this.nextTarget,
+    this.onOverviewReady,
   });
 
   final RoutePlan plan;
   final int currentIndex;
   final LocationFix fix;
   final Checkpoint? nextTarget;
+  final VoidCallback? onOverviewReady;
 
   @override
   State<PassMap> createState() => _PassMapState();
@@ -35,11 +39,46 @@ class PassMap extends StatefulWidget {
 
 class _PassMapState extends State<PassMap> {
   GoogleMapController? _controller;
+  BitmapDescriptor? _currentIcon;
+  Timer? _zoomTimer;
+  bool _zoomRequested = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentIcon();
+    if (_inWidgetTest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.onOverviewReady?.call();
+        _zoomTimer = Timer(const Duration(seconds: 1), _zoomToNextLeg);
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _zoomTimer?.cancel();
     _controller?.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadCurrentIcon() async {
+    if (_inWidgetTest) {
+      return;
+    }
+    final icon = await MapMarkerFactory.currentLocation();
+    if (mounted) {
+      setState(() => _currentIcon = icon);
+    }
+  }
+
+  Future<void> _zoomToNextLeg() async {
+    _zoomRequested = true;
+    final controller = _controller;
+    if (!mounted || controller == null) {
+      return;
+    }
+    await _fit(controller, _legPoints());
   }
 
   @override
@@ -57,22 +96,22 @@ class _PassMapState extends State<PassMap> {
     return GoogleMap(
       initialCameraPosition: CameraPosition(
         target: LatLng(widget.fix.latitude, widget.fix.longitude),
-        zoom: 15.6,
+        zoom: 14.2,
       ),
-      myLocationEnabled: widget.fix.fromDevice,
+      myLocationEnabled: true,
       myLocationButtonEnabled: false,
       compassEnabled: false,
       zoomControlsEnabled: false,
       mapToolbarEnabled: false,
       markers: {
-        Marker(
-          markerId: const MarkerId('current'),
-          position: LatLng(widget.fix.latitude, widget.fix.longitude),
-          infoWindow: const InfoWindow(title: '現在地'),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueAzure,
+        if (!widget.fix.fromDevice)
+          Marker(
+            markerId: const MarkerId('current'),
+            position: LatLng(widget.fix.latitude, widget.fix.longitude),
+            anchor: const Offset(0.5, 0.5),
+            infoWindow: const InfoWindow(title: '現在地'),
+            icon: _currentIcon ?? BitmapDescriptor.defaultMarker,
           ),
-        ),
         for (
           var i = 0;
           i <= widget.currentIndex && i < widget.plan.checkpoints.length;
@@ -126,22 +165,76 @@ class _PassMapState extends State<PassMap> {
       },
       onMapCreated: (controller) {
         _controller = controller;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _fit(controller);
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) {
+            return;
+          }
+          await _fit(controller, _overviewPoints());
+          if (!mounted) {
+            return;
+          }
+          widget.onOverviewReady?.call();
+          _zoomTimer?.cancel();
+          _zoomTimer = Timer(const Duration(seconds: 1), _zoomToNextLeg);
+          if (_zoomRequested) {
+            await _fit(controller, _legPoints());
+          }
         });
       },
     );
   }
 
-  Future<void> _fit(GoogleMapController controller) async {
-    final points = <GeoPoint>[
+  List<GeoPoint> _overviewPoints() {
+    return <GeoPoint>[
       GeoPoint(widget.fix.latitude, widget.fix.longitude),
       ...widget.plan.polyline,
-    ];
-    if (widget.nextTarget != null) {
-      points.add(
+      if (widget.nextTarget != null)
         GeoPoint(widget.nextTarget!.latitude, widget.nextTarget!.longitude),
-      );
+    ];
+  }
+
+  List<GeoPoint> _legPoints() {
+    final points = <GeoPoint>[
+      GeoPoint(widget.fix.latitude, widget.fix.longitude),
+    ];
+    final next = widget.nextTarget;
+    if (next != null) {
+      points.add(GeoPoint(next.latitude, next.longitude));
+    }
+    final polyline = widget.plan.polyline;
+    if (polyline.isNotEmpty && next != null) {
+      var best = 0;
+      var bestDistance = double.infinity;
+      for (var i = 0; i < polyline.length; i++) {
+        final distance = LocationService.distanceMeters(
+          polyline[i],
+          GeoPoint(next.latitude, next.longitude),
+        );
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = i;
+        }
+      }
+      var start = 0;
+      var startDistance = double.infinity;
+      final current = GeoPoint(widget.fix.latitude, widget.fix.longitude);
+      for (var i = 0; i <= best; i++) {
+        final distance = LocationService.distanceMeters(polyline[i], current);
+        if (distance < startDistance) {
+          startDistance = distance;
+          start = i;
+        }
+      }
+      if (start <= best) {
+        points.addAll(polyline.sublist(start, best + 1));
+      }
+    }
+    return points;
+  }
+
+  Future<void> _fit(GoogleMapController controller, List<GeoPoint> points) async {
+    if (points.isEmpty) {
+      return;
     }
     var minLat = points.first.latitude;
     var maxLat = minLat;
@@ -152,6 +245,15 @@ class _PassMapState extends State<PassMap> {
       maxLat = math.max(maxLat, point.latitude);
       minLng = math.min(minLng, point.longitude);
       maxLng = math.max(maxLng, point.longitude);
+    }
+    const minSpan = 0.0012;
+    if ((maxLat - minLat).abs() < minSpan) {
+      minLat -= minSpan / 2;
+      maxLat += minSpan / 2;
+    }
+    if ((maxLng - minLng).abs() < minSpan) {
+      minLng -= minSpan / 2;
+      maxLng += minSpan / 2;
     }
     await controller.animateCamera(
       CameraUpdate.newLatLngBounds(

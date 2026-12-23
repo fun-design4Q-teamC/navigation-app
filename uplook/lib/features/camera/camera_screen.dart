@@ -278,6 +278,19 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     });
   }
 
+  void _schedulePassMapAdvance() {
+    if (_advanceTimer != null) {
+      return;
+    }
+    _advanceTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) {
+        return;
+      }
+      ref.read(navigationProgressProvider.notifier).advance();
+      context.pop();
+    });
+  }
+
   Future<void> _confirmSkip() async {
     if (_busy || _phase != _CameraPhase.preview) {
       return;
@@ -333,6 +346,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
         nextTarget: progress.currentIndex + 1 < progress.checkpoints.length
             ? progress.checkpoints[progress.currentIndex + 1]
             : null,
+        onOverviewReady: _schedulePassMapAdvance,
       );
     }
 
@@ -408,13 +422,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
                 return;
               }
               setState(() => _phase = _CameraPhase.passMap);
-              _advanceTimer = Timer(const Duration(milliseconds: 2500), () {
-                if (!mounted) {
-                  return;
-                }
-                ref.read(navigationProgressProvider.notifier).advance();
-                context.pop();
-              });
             },
           ),
         ),
@@ -450,16 +457,18 @@ class _StatusCard extends StatelessWidget {
     final subtitle = switch (phase) {
       _CameraPhase.retry => result?.feedback ?? '建物を枠の中央に入れてみましょう。',
       _CameraPhase.success || _CameraPhase.finalClear =>
-        '第1・2段階クリア｜GPS一致（±${result?.distanceMeters.round() ?? 0}m）',
+        result == null ? '' : '画像一致率 ${result!.matchPercent}%',
       _CameraPhase.verifying => '位置・方角と景色を確認しています',
       _ => '同じ方角から、建物を枠に入れてください',
     };
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
+        color: success ? AppColors.successSurface : AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: success ? AppColors.successBorder : AppColors.border,
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -469,8 +478,8 @@ class _StatusCard extends StatelessWidget {
             Container(
               width: 24,
               height: 24,
-              decoration: const BoxDecoration(
-                color: AppColors.brown,
+              decoration: BoxDecoration(
+                color: success ? AppColors.success : AppColors.brown,
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -489,14 +498,9 @@ class _StatusCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: textTheme.bodySmall),
-                  if (success && result != null) ...[
+                  if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    Text(
-                      '画像一致率 ${result!.matchPercent}%',
-                      style: textTheme.bodySmall,
-                    ),
+                    Text(subtitle, style: textTheme.bodySmall),
                   ],
                 ],
               ),
@@ -601,17 +605,10 @@ class _DummyPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.photo_camera_outlined,
-            size: 48,
-            color: AppColors.textSecondary,
-          ),
-          SizedBox(height: 8),
-          Text('カメラプレビュー（ダミー）'),
-        ],
+      child: Icon(
+        Icons.photo_camera_outlined,
+        size: 48,
+        color: AppColors.textSecondary,
       ),
     );
   }
@@ -679,26 +676,29 @@ class _HoldOverlayButton extends StatelessWidget {
       onPointerDown: (_) => onChanged(true),
       onPointerUp: (_) => onChanged(false),
       onPointerCancel: (_) => onChanged(false),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Material(
-            color: AppColors.surfaceButton,
-            shape: const CircleBorder(),
-            child: SizedBox(
-              key: const Key('hold-overlay'),
-              width: 56,
-              height: 56,
-              child: const Icon(
-                Icons.layers_outlined,
-                color: AppColors.onBrown,
-                size: 26,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              color: AppColors.surfaceButton,
+              shape: const CircleBorder(),
+              child: SizedBox(
+                key: const Key('hold-overlay'),
+                width: 56,
+                height: 56,
+                child: const Icon(
+                  Icons.layers_outlined,
+                  color: AppColors.onBrown,
+                  size: 26,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text('重ねる', style: Theme.of(context).textTheme.bodySmall),
-        ],
+            const SizedBox(height: 6),
+            Text('重ねる', style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
       ),
     );
   }
@@ -777,43 +777,27 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (phase == _CameraPhase.preview || phase == _CameraPhase.verifying) {
-      return Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: phase == _CameraPhase.preview
-                  ? _HoldOverlayButton(onChanged: onOverlayChanged)
-                  : const SizedBox(width: 56, height: 56),
-            ),
-          ),
-          GestureDetector(
-            onTap: phase == _CameraPhase.preview ? onShutter : null,
-            key: const Key('camera-shutter'),
-            child: Container(
-              width: 84,
-              height: 84,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.brown,
-                border: Border.all(color: AppColors.brownButton, width: 6),
-              ),
-              child: const Icon(
-                Icons.photo_camera_outlined,
-                color: AppColors.onBrown,
-                size: 36,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: phase == _CameraPhase.preview
-                  ? _SkipButton(onTap: onSkip)
-                  : const SizedBox(width: 56, height: 56),
-            ),
-          ),
-        ],
+      return CheckpointActionBar(
+        left: phase == _CameraPhase.preview
+            ? _HoldOverlayButton(onChanged: onOverlayChanged)
+            : const SizedBox(width: 72, height: 84),
+        center: CheckpointRoundAction(
+          buttonKey: const Key('camera-shutter'),
+          icon: Icons.photo_camera_outlined,
+          label: '撮影',
+          size: 84,
+          filled: true,
+          onTap: phase == _CameraPhase.preview ? onShutter : null,
+        ),
+        right: phase == _CameraPhase.preview
+            ? CheckpointRoundAction(
+                buttonKey: const Key('camera-skip'),
+                icon: Icons.skip_next,
+                label: 'スキップ',
+                size: 56,
+                onTap: onSkip,
+              )
+            : const SizedBox(width: 72, height: 84),
       );
     }
     if (phase == _CameraPhase.retry) {
@@ -826,61 +810,28 @@ class _BottomBar extends StatelessWidget {
   }
 }
 
-class _SkipButton extends StatelessWidget {
-  const _SkipButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      key: const Key('camera-skip'),
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Material(
-              color: AppColors.surfaceButton,
-              shape: const CircleBorder(),
-              child: const SizedBox(
-                width: 56,
-                height: 56,
-                child: Icon(
-                  Icons.skip_next,
-                  color: AppColors.onBrown,
-                  size: 26,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text('スキップ', style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _PassMapScaffold extends StatelessWidget {
   const _PassMapScaffold({
     required this.plan,
     required this.currentIndex,
     required this.fix,
     required this.nextTarget,
+    required this.onOverviewReady,
   });
 
   final RoutePlan plan;
   final int currentIndex;
   final LocationFix fix;
   final Checkpoint? nextTarget;
+  final VoidCallback onOverviewReady;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('通過マップ')),
+      appBar: AppBar(
+        title: const Text('通過マップ'),
+        automaticallyImplyLeading: false,
+      ),
       body: Column(
         children: [
           Expanded(
@@ -889,6 +840,7 @@ class _PassMapScaffold extends StatelessWidget {
               currentIndex: currentIndex,
               fix: fix,
               nextTarget: nextTarget,
+              onOverviewReady: onOverviewReady,
             ),
           ),
           Padding(

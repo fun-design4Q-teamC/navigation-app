@@ -77,6 +77,8 @@ class TripRecord {
     this.visits = const [],
     this.startedAt,
     this.endedAt,
+    this.endedEarly = false,
+    this.endedLocationName = '',
   });
 
   final String id;
@@ -92,6 +94,12 @@ class TripRecord {
   final List<TripCheckpointVisit> visits;
   final DateTime? startedAt;
   final DateTime? endedAt;
+
+  /// 目的地に着く前に、ルートを記録して案内を終了したか。
+  final bool endedEarly;
+
+  /// 途中で終了した地点の名称。
+  final String endedLocationName;
 
   String get displayArea => areaName.isEmpty ? title : areaName;
 
@@ -131,6 +139,8 @@ class TripRecord {
       visits: visits ?? this.visits,
       startedAt: startedAt,
       endedAt: endedAt,
+      endedEarly: endedEarly,
+      endedLocationName: endedLocationName,
     );
   }
 
@@ -153,6 +163,8 @@ class TripRecord {
       'visits': [for (final visit in visits) visit.toJson()],
       'startedAt': startedAt?.toIso8601String(),
       'endedAt': endedAt?.toIso8601String(),
+      'endedEarly': endedEarly,
+      'endedLocationName': endedLocationName,
     };
   }
 
@@ -202,6 +214,8 @@ class TripRecord {
       endedAt: json['endedAt'] == null
           ? null
           : DateTime.parse(json['endedAt']! as String),
+      endedEarly: json['endedEarly'] == true,
+      endedLocationName: (json['endedLocationName'] as String?) ?? '',
     );
   }
 }

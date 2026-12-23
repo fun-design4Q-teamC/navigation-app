@@ -74,10 +74,15 @@ class _TripRecapViewState extends ConsumerState<TripRecapView> {
             children: [
               Text(formatTripDate(_record.date), style: textTheme.titleMedium),
               const SizedBox(height: 8),
-              Text('GOAL! 目的地に到着', style: textTheme.headlineMedium),
+              Text(
+                _record.endedEarly ? '途中で終了' : 'GOAL! 目的地に到着',
+                style: textTheme.headlineMedium,
+              ),
               const SizedBox(height: 6),
               Text(
-                _record.displayDestination,
+                _record.endedEarly
+                    ? _endedLocationLabel(_record)
+                    : _record.displayDestination,
                 textAlign: TextAlign.center,
                 style: textTheme.bodyLarge?.copyWith(
                   color: AppColors.textPrimary.withValues(alpha: 0.62),
@@ -279,6 +284,14 @@ class _StatChip extends StatelessWidget {
       ),
     );
   }
+}
+
+String _endedLocationLabel(TripRecord record) {
+  final place = record.endedLocationName.trim();
+  if (place.isEmpty) {
+    return '終了した地点';
+  }
+  return '終了した地点：$place';
 }
 
 String formatTripDate(DateTime date) => _formatDate(date);

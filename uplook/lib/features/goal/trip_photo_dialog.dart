@@ -112,7 +112,7 @@ class _TripPhotoDialogState extends ConsumerState<TripPhotoDialog> {
   }
 
   Future<void> _toggleFavorite() async {
-    await ref.read(hapticsProvider).selection();
+    ref.read(hapticsProvider).selection();
     await widget.onEnsureSaved?.call();
     final wasFavorite = ref.read(tripFavoritePhotosProvider.notifier).contains(
       _record.id,
@@ -288,40 +288,10 @@ class _FavoriteTripDialog extends ConsumerWidget {
   final FavoritePhoto photo;
 
   Future<void> _toggleFavorite(BuildContext context, WidgetRef ref) async {
-    final tripId = photo.tripId;
-    final checkpointId = photo.checkpointId;
-    if (tripId == null || checkpointId == null) {
-      return;
-    }
-    final records = ref.read(tripHistoryProvider).value ?? const <TripRecord>[];
-    TripRecord? record;
-    for (final item in records) {
-      if (item.id == tripId) {
-        record = item;
-        break;
-      }
-    }
-    if (record == null) {
-      return;
-    }
-    TripCheckpointVisit? visit;
-    for (final item in record.visits) {
-      if (item.checkpointId == checkpointId) {
-        visit = item;
-        break;
-      }
-    }
-    if (visit == null) {
-      return;
-    }
-    await ref.read(hapticsProvider).selection();
-    final wasFavorite = ref
-        .read(tripFavoritePhotosProvider.notifier)
-        .contains(tripId, checkpointId);
-    await ref.read(tripFavoritePhotosProvider.notifier).toggle(
-      record: record,
-      visit: visit,
-    );
+    ref.read(hapticsProvider).selection();
+    final wasFavorite = (ref.read(tripFavoritePhotosProvider).value ?? const [])
+        .any((item) => item.id == photo.id);
+    await ref.read(tripFavoritePhotosProvider.notifier).togglePhoto(photo);
     if (!context.mounted) {
       return;
     }

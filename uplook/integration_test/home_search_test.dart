@@ -28,6 +28,7 @@ void main() {
     await tester.tap(find.text('八幡坂').last);
     await tester.pumpAndSettle();
     expect(find.text('ここへ行く'), findsOneWidget);
+    expect(find.text('電話'), findsNothing);
 
     await tester.tap(find.text('ここへ行く'));
     await tester.pumpAndSettle();

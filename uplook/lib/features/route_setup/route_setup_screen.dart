@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/models/mock_data.dart';
 import '../../core/models/route_plan.dart';
 import '../../core/router/app_router.dart';
 import '../../core/services/haptics_service.dart';
@@ -15,7 +14,6 @@ import '../../core/widgets/primary_button.dart';
 import '../camera/trip_capture_provider.dart';
 import '../history/trip_history_provider.dart';
 import '../navigation/navigation_providers.dart';
-import 'countdown_overlay.dart';
 import 'route_plan_provider.dart';
 import 'waypoint_picker.dart';
 
@@ -23,7 +21,7 @@ bool get _inWidgetTest => WidgetsBinding.instance.runtimeType
     .toString()
     .contains('TestWidgetsFlutterBinding');
 
-/// 経路表示・経由地編集・案内開始前のカウントダウン。
+/// 経路表示・経由地編集・案内開始。
 class RouteSetupScreen extends ConsumerStatefulWidget {
   const RouteSetupScreen({super.key});
 
@@ -36,10 +34,7 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
 
   GoogleMapController? _mapController;
   bool _pickerOpen = false;
-  bool _countingDown = false;
-  int _countdownStep = 3;
   double _sheetExtent = _sheetInitialSize;
-  Timer? _countdownTimer;
   Timer? _fitDebounce;
 
   @override
@@ -52,7 +47,6 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
     _fitDebounce?.cancel();
     _mapController?.dispose();
     super.dispose();
@@ -122,59 +116,17 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
     });
   }
 
-  void _startCountdown() {
+  void _startGuidance() {
     final plan = ref.read(routePlanProvider).plan;
-    if (plan == null || _countingDown) {
+    if (plan == null) {
       return;
     }
-    setState(() {
-      _countingDown = true;
-      _countdownStep = 3;
-    });
-    ref.read(hapticsProvider).light();
-    _countdownTimer?.cancel();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      if (_countdownStep > 1) {
-        setState(() => _countdownStep -= 1);
-        ref.read(hapticsProvider).light();
-        return;
-      }
-      if (_countdownStep == 1) {
-        setState(() => _countdownStep = 0);
-        ref.read(hapticsProvider).medium();
-        return;
-      }
-      timer.cancel();
-      ref.read(navigationSessionStartedProvider.notifier).reset();
-      ref.read(helpCountProvider.notifier).reset();
-      ref.read(tripCaptureProvider.notifier).reset();
-      ref.read(tripClockProvider.notifier).markStarted();
-      context.pushReplacement(AppRoutes.guidanceIntro);
-    });
-  }
-
-  String get _countdownLabel {
-    if (_countdownStep <= 0) {
-      return '開始';
-    }
-    return '$_countdownStep秒';
-  }
-
-  double get _countdownProgress {
-    if (_countdownStep >= 3) {
-      return 0.25;
-    }
-    if (_countdownStep == 2) {
-      return 0.5;
-    }
-    if (_countdownStep == 1) {
-      return 0.75;
-    }
-    return 1;
+    ref.read(hapticsProvider).medium();
+    ref.read(navigationSessionStartedProvider.notifier).reset();
+    ref.read(helpCountProvider.notifier).reset();
+    ref.read(tripCaptureProvider.notifier).reset();
+    ref.read(tripClockProvider.notifier).markStarted();
+    context.pushReplacement(AppRoutes.guidanceIntro);
   }
 
   @override
@@ -188,13 +140,11 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
     });
 
     final destinationName = route.destination?.name ?? '目的地';
-    final candidates = [
-      for (final place in MockData.waypointCandidates)
-        if (place.id != route.origin?.id &&
-            place.id != route.destination?.id &&
-            route.waypoints.every((waypoint) => waypoint.id != place.id))
-          place,
-    ];
+    final excludedIds = <String>{
+      if (route.origin != null) route.origin!.id,
+      if (route.destination != null) route.destination!.id,
+      for (final waypoint in route.waypoints) waypoint.id,
+    };
 
     return Scaffold(
       body: Stack(
@@ -238,23 +188,18 @@ class _RouteSetupScreenState extends ConsumerState<RouteSetupScreen> {
                 },
                 onStart: route.plan == null || route.isLoading
                     ? null
-                    : _startCountdown,
+                    : _startGuidance,
               ),
             ),
           ),
           if (_pickerOpen)
-            WaypointPicker(
-              candidates: candidates,
+            WaypointSearchOverlay(
+              excludedIds: excludedIds,
               onClose: () => setState(() => _pickerOpen = false),
               onSelect: (place) {
                 setState(() => _pickerOpen = false);
                 ref.read(routePlanProvider.notifier).addWaypoint(place);
               },
-            ),
-          if (_countingDown)
-            CountdownOverlay(
-              label: _countdownStep <= 0 ? 'GO！' : _countdownLabel,
-              progress: _countdownProgress,
             ),
         ],
       ),
