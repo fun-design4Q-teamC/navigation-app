@@ -9,8 +9,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/trip_record.dart';
 import '../../core/theme/app_colors.dart';
-import '../home/map_marker_factory.dart';
-
 bool get _inWidgetTest {
   final name = WidgetsBinding.instance.runtimeType.toString();
   return name.contains('AutomatedTestWidgetsFlutterBinding');
@@ -75,9 +73,10 @@ class _TripRouteMapState extends State<TripRouteMap> {
         markers.add(
           Marker(
             markerId: MarkerId('photo-${visit.checkpointId}'),
-            position: LatLng(visit.latitude + 0.00035, visit.longitude + 0.00035),
+            position: LatLng(visit.latitude, visit.longitude),
             icon: await _photoPin(visit.photoBytes!),
-            anchor: MapMarkerFactory.photoPinAnchor,
+            anchor: const Offset(0.5, _photoTop / _photoHeight),
+            zIndexInt: 1,
             onTap: () => widget.onVisitTap(visit),
           ),
         );
@@ -134,24 +133,6 @@ class _TripRouteMapState extends State<TripRouteMap> {
                 LatLng(point.latitude, point.longitude),
             ],
           ),
-        for (var i = 0; i < widget.record.visits.length; i++)
-          if (widget.record.visits[i].photoBytes != null)
-            Polyline(
-              polylineId: PolylineId('thread-$i'),
-              color: AppColors.pin,
-              width: 2,
-              patterns: [PatternItem.dash(12), PatternItem.gap(8)],
-              points: [
-                LatLng(
-                  widget.record.visits[i].latitude,
-                  widget.record.visits[i].longitude,
-                ),
-                LatLng(
-                  widget.record.visits[i].latitude + 0.00035,
-                  widget.record.visits[i].longitude + 0.00035,
-                ),
-              ],
-            ),
       },
       onMapCreated: (controller) {
         _controller = controller;
@@ -194,6 +175,10 @@ class _TripRouteMapState extends State<TripRouteMap> {
   }
 }
 
+const _photoWidth = 108.0;
+const _photoHeight = 104.0;
+const _photoTop = 4.0;
+
 Future<BitmapDescriptor> _photoPin(Uint8List bytes) async {
   final codec = await ui.instantiateImageCodec(bytes, targetWidth: 72);
   final frame = await codec.getNextFrame();
@@ -202,7 +187,7 @@ Future<BitmapDescriptor> _photoPin(Uint8List bytes) async {
   final canvas = Canvas(recorder);
   canvas.drawRRect(
     RRect.fromRectAndRadius(
-      const Rect.fromLTWH(8, 16, 92, 96),
+      const Rect.fromLTWH(8, _photoTop, 92, 96),
       const Radius.circular(12),
     ),
     Paint()..color = AppColors.brown,
@@ -210,21 +195,27 @@ Future<BitmapDescriptor> _photoPin(Uint8List bytes) async {
   canvas.save();
   canvas.clipRRect(
     RRect.fromRectAndRadius(
-      const Rect.fromLTWH(18, 28, 72, 72),
+      const Rect.fromLTWH(18, _photoTop + 12, 72, 72),
       const Radius.circular(4),
     ),
   );
   canvas.drawImageRect(
     photo,
     Rect.fromLTWH(0, 0, photo.width.toDouble(), photo.height.toDouble()),
-    const Rect.fromLTWH(18, 28, 72, 72),
+    const Rect.fromLTWH(18, _photoTop + 12, 72, 72),
     Paint(),
   );
   canvas.restore();
-  canvas.drawCircle(const Offset(54, 12), 10, Paint()..color = AppColors.pin);
-  final image = await recorder.endRecording().toImage(108, 120);
+  final image = await recorder.endRecording().toImage(
+    _photoWidth.toInt(),
+    _photoHeight.toInt(),
+  );
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   photo.dispose();
   image.dispose();
-  return BitmapDescriptor.bytes(data!.buffer.asUint8List(), width: 54, height: 60);
+  return BitmapDescriptor.bytes(
+    data!.buffer.asUint8List(),
+    width: 54,
+    height: 52,
+  );
 }

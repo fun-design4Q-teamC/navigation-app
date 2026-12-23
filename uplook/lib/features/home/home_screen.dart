@@ -223,7 +223,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   .setDestination(MockData.placeFromSpot(home.selectedSpot!));
               context.push(AppRoutes.routeSetup);
             },
-            onCall: () => _confirmCall(home.selectedSpot!),
           )
         else
           _FavoritesSheet(
@@ -360,35 +359,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  Future<void> _confirmCall(Spot spot) async {
-    final shouldCall = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: AppColors.surfaceCard,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: AppColors.border),
-          ),
-          title: const Text('お店への電話'),
-          content: Text('${spot.name}\n${spot.phoneNumber} に発信しますか？'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('キャンセル'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('発信する'),
-            ),
-          ],
-        );
-      },
-    );
-    if (shouldCall == true && mounted) {
-      _showMessage('確認しました。発信は端末の電話アプリで行います。');
-    }
-  }
 }
 
 class _SearchBarButton extends StatelessWidget {
@@ -650,13 +620,11 @@ class _SpotSheet extends StatelessWidget {
     required this.spot,
     required this.onClose,
     required this.onGo,
-    required this.onCall,
   });
 
   final Spot spot;
   final VoidCallback onClose;
   final VoidCallback onGo;
-  final VoidCallback onCall;
 
   @override
   Widget build(BuildContext context) {
@@ -727,30 +695,14 @@ class _SpotSheet extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: FilledButton.icon(
-                        onPressed: onGo,
-                        icon: const Icon(Icons.directions_walk, size: 18),
-                        label: const Text('ここへ行く'),
-                      ),
-                    ),
-                  ),
-                  if (spot.phoneNumber.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 48,
-                      child: FilledButton.icon(
-                        onPressed: onCall,
-                        icon: const Icon(Icons.phone, size: 18),
-                        label: const Text('電話'),
-                      ),
-                    ),
-                  ],
-                ],
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton.icon(
+                  onPressed: onGo,
+                  icon: const Icon(Icons.directions_walk, size: 18),
+                  label: const Text('ここへ行く'),
+                ),
               ),
               const SizedBox(height: 16),
               const Divider(height: 1),

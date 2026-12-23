@@ -23,20 +23,29 @@ void main() {
 
     expect(find.text('場所を検索'), findsOneWidget);
     expect(find.text('お気に入り写真'), findsOneWidget);
-    expect(find.text('金森赤レンガ倉庫'), findsWidgets);
+    expect(find.text('チェックポイント 1'), findsWidgets);
+    expect(find.text('チェックポイント 9'), findsWidgets);
+    expect(find.text('末広町・街角'), findsNothing);
 
     await tester.tap(find.text('履歴'));
     await tester.pumpAndSettle();
     expect(find.text('旅の履歴'), findsOneWidget);
     expect(find.text('履歴を検索'), findsOneWidget);
     expect(find.text('新しい順'), findsOneWidget);
-    expect(find.text('函館山・教会群'), findsOneWidget);
+    expect(find.text('赤レンガ倉庫'), findsOneWidget);
+    expect(find.text('函館山・教会群'), findsNothing);
+    expect(find.text('函館元町・ベイエリア'), findsNothing);
+    expect(find.text('五稜郭・散策'), findsNothing);
     expect(find.text('記録を削除'), findsNothing);
 
     await tester.enterText(find.byType(TextField), '五稜郭');
     await tester.pumpAndSettle();
-    expect(find.text('五稜郭・散策'), findsOneWidget);
-    expect(find.text('函館山・教会群'), findsNothing);
+    expect(find.text('赤レンガ倉庫'), findsNothing);
+    expect(find.text('該当する旅の記録はありません'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '赤レンガ');
+    await tester.pumpAndSettle();
+    expect(find.text('赤レンガ倉庫'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
@@ -46,12 +55,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('古い順'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('函館山・教会群'));
-    await tester.tap(find.text('函館山・教会群'));
+    await tester.ensureVisible(find.text('赤レンガ倉庫'));
+    await tester.tap(find.text('赤レンガ倉庫'));
     await tester.pumpAndSettle();
     expect(find.text('ルート記録'), findsOneWidget);
     expect(find.text('GOAL! 目的地に到着'), findsOneWidget);
-    expect(find.text('元町公園'), findsWidgets);
+    expect(find.text('2026.12.22'), findsWidgets);
+    expect(find.text('赤レンガ倉庫'), findsWidgets);
     expect(find.text('旅スタイル診断'), findsNothing);
     expect(find.textContaining('バランス探検家'), findsNothing);
     expect(find.text('撮影時間'), findsOneWidget);
@@ -69,18 +79,18 @@ void main() {
     expect(find.text('記録を削除'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('函館山ロープウェイ'),
+      find.text('チェックポイント 1'),
       240,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -220));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('函館山ロープウェイ').first);
+    await tester.tap(find.text('チェックポイント 1').first);
     await tester.pumpAndSettle();
-    expect(find.text('お気に入り'), findsOneWidget);
+    expect(find.text('お気に入りを解除'), findsOneWidget);
     expect(find.text('デバイスに保存'), findsOneWidget);
     expect(find.byTooltip('タイトルを編集'), findsOneWidget);
-    expect(find.text('2026年09月28日'), findsWidgets);
+    expect(find.text('2026年12月22日'), findsWidgets);
     await tester.tap(find.text('閉じる'));
     await tester.pumpAndSettle();
 
@@ -124,11 +134,10 @@ void main() {
 
     await tester.tap(find.text('履歴'));
     await tester.pumpAndSettle();
-    expect(find.text('函館山・教会群'), findsOneWidget);
-    expect(find.text('函館元町・ベイエリア'), findsOneWidget);
+    expect(find.text('赤レンガ倉庫'), findsOneWidget);
     expect(find.text('記録を削除'), findsNothing);
 
-    await tester.tap(find.text('函館山・教会群'));
+    await tester.tap(find.text('赤レンガ倉庫'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('記録を削除'),
@@ -144,12 +153,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('旅の記録を削除しました'), findsOneWidget);
     expect(find.text('旅の履歴'), findsOneWidget);
-    expect(find.text('函館山・教会群'), findsNothing);
-    expect(find.text('函館元町・ベイエリア'), findsOneWidget);
-    expect(find.text('五稜郭・散策'), findsOneWidget);
+    expect(find.text('赤レンガ倉庫'), findsNothing);
+    expect(find.text('該当する旅の記録はありません'), findsOneWidget);
   });
 
-  testWidgets('検索・スポット詳細・電話確認・ここへ行くが動く', (tester) async {
+  testWidgets('検索・スポット詳細・ここへ行くが動く', (tester) async {
     await tester.pumpWidget(const ProviderScope(child: UplookApp()));
     await tester.pumpAndSettle();
 
@@ -166,15 +174,7 @@ void main() {
     await tester.tap(find.text('八幡坂').last);
     await tester.pumpAndSettle();
     expect(find.text('ここへ行く'), findsOneWidget);
-    expect(find.text('電話'), findsOneWidget);
-
-    await tester.tap(find.text('電話'));
-    await tester.pumpAndSettle();
-    expect(find.text('お店への電話'), findsOneWidget);
-    expect(find.text('キャンセル'), findsOneWidget);
-    expect(find.text('発信する'), findsOneWidget);
-    await tester.tap(find.text('キャンセル'));
-    await tester.pumpAndSettle();
+    expect(find.text('電話'), findsNothing);
 
     await tester.tap(find.text('ここへ行く'));
     await tester.pumpAndSettle();
@@ -194,17 +194,19 @@ void main() {
 
     await tester.tap(find.text('お気に入り写真'));
     await tester.pumpAndSettle();
-    expect(find.text('末広町・街角'), findsWidgets);
+    expect(find.text('チェックポイント 1'), findsWidgets);
+    expect(find.text('チェックポイント 9'), findsWidgets);
+    expect(find.text('末広町・街角'), findsNothing);
+    expect(find.text('金森赤レンガ倉庫'), findsNothing);
 
-    await tester.tap(find.text('末広町・街角').first);
+    await tester.tap(find.text('チェックポイント 1').first);
     await tester.pumpAndSettle();
-    expect(find.text('撮影地点を地図で表示'), findsOneWidget);
+    expect(find.text('旅の記録を見る'), findsOneWidget);
     expect(find.text('お気に入りに登録済み'), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsOneWidget);
 
     await tester.tap(find.byTooltip('お気に入りを解除'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     expect(find.text('お気に入りを解除しました'), findsOneWidget);
     expect(find.text('お気に入りから外れています'), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border), findsWidgets);
@@ -216,13 +218,13 @@ void main() {
     expect(find.text('お気に入りに登録しました'), findsOneWidget);
     expect(find.text('お気に入りに登録済み'), findsOneWidget);
 
-    await tester.tap(find.text('ここへ行く'));
+    await tester.tap(find.text('旅の記録を見る'));
     await tester.pumpAndSettle();
-    expect(find.text('徒歩ルート'), findsOneWidget);
-    expect(find.text('案内スタート'), findsOneWidget);
+    expect(find.text('ルート記録'), findsOneWidget);
+    expect(find.text('GOAL! 目的地に到着'), findsOneWidget);
   });
 
-  testWidgets('経由地の追加と案内スタートのカウントダウンが動く', (tester) async {
+  testWidgets('経由地の追加と案内スタートの流れが動く', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.resetPhysicalSize);
@@ -248,8 +250,13 @@ void main() {
 
     await tester.tap(find.text('経由地を追加'));
     await tester.pumpAndSettle();
-    expect(find.text('経由地候補'), findsOneWidget);
-    await tester.tap(find.text('八幡坂'));
+    expect(find.text('場所を検索'), findsWidgets);
+    expect(find.text('経由地にする場所を検索してください'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '八幡坂');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('八幡坂').last);
     await tester.pumpAndSettle();
     expect(find.text('八幡坂'), findsWidgets);
     expect(find.text('経由地を追加'), findsOneWidget);
@@ -257,20 +264,13 @@ void main() {
 
     await tester.tap(find.text('案内スタート'));
     await tester.pump();
-    expect(find.text('案内に切り替わります'), findsOneWidget);
-    expect(find.text('3秒'), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('2秒'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('1秒'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('GO！'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-    expect(find.text('次の地点を上に表示'), findsNothing);
+    expect(find.text('案内に切り替わります'), findsNothing);
+    expect(find.text('3秒'), findsNothing);
+    expect(find.text('次のチェックポイントへ向かいます'), findsOneWidget);
     expect(find.text('ルート案内の開始マップ'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('次のチェックポイントへ向かいます'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.text('ルート案内'), findsOneWidget);
     expect(find.text('次のチェックポイントを目指そう'), findsOneWidget);
@@ -301,7 +301,8 @@ void main() {
     expect(find.text('チェックポイントの照合'), findsOneWidget);
     expect(find.text('重ねる'), findsOneWidget);
     expect(find.text('スキップ'), findsOneWidget);
-    expect(find.text('カメラプレビュー（ダミー）'), findsOneWidget);
+    expect(find.text('カメラプレビュー（ダミー）'), findsNothing);
+    expect(find.textContaining('ダミー'), findsNothing);
     expect(find.byTooltip('戻る'), findsOneWidget);
 
     final overlayButton = find.byKey(const Key('hold-overlay'));

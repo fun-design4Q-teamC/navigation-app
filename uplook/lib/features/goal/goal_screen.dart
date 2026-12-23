@@ -7,6 +7,7 @@ import '../../core/models/trip_record.dart';
 import '../../core/router/app_router.dart';
 import '../../core/services/haptics_service.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/routes_service.dart';
 import '../../core/services/trip_style.dart';
 import '../../core/widgets/primary_button.dart';
 import '../camera/trip_capture_provider.dart';
@@ -34,7 +35,9 @@ class _GoalScreenState extends ConsumerState<GoalScreen> {
       if (!mounted) {
         return;
       }
-      ref.read(hapticsProvider).celebrate();
+      if (ref.read(earlyEndProvider) == null) {
+        ref.read(hapticsProvider).celebrate();
+      }
       ref.read(notificationControllerProvider).cancelGuidance();
       ref.read(navigationSessionStartedProvider.notifier).reset();
     });
@@ -46,8 +49,20 @@ class _GoalScreenState extends ConsumerState<GoalScreen> {
     final helpCount = ref.read(helpCountProvider);
     final started = ref.read(tripClockProvider) ?? DateTime.now();
     final ended = DateTime.now();
+    final earlyEnd = ref.read(earlyEndProvider);
     final visits = <TripCheckpointVisit>[];
-    for (final checkpoint in progress.checkpoints) {
+    final checkpoints = earlyEnd == null
+        ? progress.checkpoints
+        : [
+            for (var i = 0; i < progress.checkpoints.length; i++)
+              if (i < progress.currentIndex ||
+                  captures.any(
+                    (capture) =>
+                        capture.checkpointId == progress.checkpoints[i].id,
+                  ))
+                progress.checkpoints[i],
+          ];
+    for (final checkpoint in checkpoints) {
       CapturedCheckpointPhoto? photo;
       for (final capture in captures) {
         if (capture.checkpointId == checkpoint.id) {
@@ -66,27 +81,58 @@ class _GoalScreenState extends ConsumerState<GoalScreen> {
       );
     }
     final duration = ended.difference(started);
+    final routePoints = progress.plan.polyline.isNotEmpty
+        ? progress.plan.polyline
+        : [
+            for (final checkpoint in progress.checkpoints)
+              GeoPoint(checkpoint.latitude, checkpoint.longitude),
+          ];
+    final traveled = earlyEnd == null
+        ? routePoints
+        : _traveledRoute(
+            routePoints,
+            GeoPoint(earlyEnd.latitude, earlyEnd.longitude),
+          );
     return TripRecord(
       id: 'trip-${ended.millisecondsSinceEpoch}',
       date: ended,
       title: progress.plan.title,
       duration: duration.isNegative ? Duration.zero : duration,
-      distanceMeters: progress.plan.estimatedDistanceMeters,
+      distanceMeters: earlyEnd == null
+          ? progress.plan.estimatedDistanceMeters
+          : RoutesService.pathDistanceMeters(traveled),
       helpCount: helpCount,
       styleLabel: diagnoseTripStyle(helpCount),
       areaName: progress.plan.destination?.area ?? progress.plan.title,
       destinationName:
           progress.plan.destination?.name ?? progress.plan.title,
-      routePoints: progress.plan.polyline.isNotEmpty
-          ? progress.plan.polyline
-          : [
-              for (final checkpoint in progress.checkpoints)
-                GeoPoint(checkpoint.latitude, checkpoint.longitude),
-            ],
+      routePoints: traveled,
       visits: visits,
       startedAt: started,
       endedAt: ended,
+      endedEarly: earlyEnd != null,
+      endedLocationName: earlyEnd?.name ?? '',
     );
+  }
+
+  List<GeoPoint> _traveledRoute(List<GeoPoint> route, GeoPoint end) {
+    if (route.length < 2) {
+      return [if (route.isNotEmpty) route.first, end];
+    }
+    var nearest = 0;
+    var best = double.infinity;
+    for (var i = 0; i < route.length; i++) {
+      final distance = RoutesService.distanceMeters(route[i], end);
+      if (distance < best) {
+        best = distance;
+        nearest = i;
+      }
+    }
+    final traveled = route.sublist(0, nearest + 1);
+    if (RoutesService.distanceMeters(traveled.last, end) > 5) {
+      traveled.add(end);
+    }
+    return traveled;
   }
 
   Future<void> _persistRecord() {
@@ -101,6 +147,7 @@ class _GoalScreenState extends ConsumerState<GoalScreen> {
     await _persistRecord();
     ref.read(navigationSessionStartedProvider.notifier).reset();
     ref.read(tripClockProvider.notifier).reset();
+    ref.read(earlyEndProvider.notifier).reset();
     if (mounted) {
       context.go(AppRoutes.history);
     }

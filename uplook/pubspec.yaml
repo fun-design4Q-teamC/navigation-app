@@ -76,6 +76,7 @@ flutter:
 
   assets:
     - .env
+    - assets/dummy_trips/trip-20261222/
 
   fonts:
     - family: GreatVibes

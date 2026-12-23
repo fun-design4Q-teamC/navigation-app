@@ -32,6 +32,12 @@ abstract final class MapMarkerFactory {
     return BitmapDescriptor.bytes(bytes, width: 168, height: 40);
   }
 
+  /// Google マップの現在地表示に近い、青い丸のアイコン。
+  static Future<BitmapDescriptor> currentLocation() async {
+    final bytes = await _paintCurrentLocation();
+    return BitmapDescriptor.bytes(bytes, width: 28, height: 28);
+  }
+
   static Future<Uint8List> _paintPhotoPin({
     required bool highlighted,
     Uint8List? photoBytes,
@@ -103,6 +109,21 @@ abstract final class MapMarkerFactory {
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: 280);
     painter.paint(canvas, Offset(28, 24));
+    return _toPng(recorder, size);
+  }
+
+  static Future<Uint8List> _paintCurrentLocation() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const size = Size(84, 84);
+    const center = Offset(42, 42);
+    canvas.drawCircle(
+      center,
+      40,
+      Paint()..color = const Color(0x334285F4),
+    );
+    canvas.drawCircle(center, 22, Paint()..color = AppColors.white);
+    canvas.drawCircle(center, 16, Paint()..color = const Color(0xFF4285F4));
     return _toPng(recorder, size);
   }
 

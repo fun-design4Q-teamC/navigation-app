@@ -50,8 +50,14 @@ class _UplookAppState extends ConsumerState<UplookApp>
       return;
     }
     if (state == AppLifecycleState.paused) {
+      final notice = ref.read(guidanceCloseNoticeProvider.notifier);
+      if (notice.alreadySent) {
+        return;
+      }
+      notice.markSent();
       notifications.showGuidanceInProgress();
     } else if (state == AppLifecycleState.resumed) {
+      ref.read(guidanceCloseNoticeProvider.notifier).reset();
       notifications.cancelGuidance();
     }
   }

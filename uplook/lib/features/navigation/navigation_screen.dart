@@ -12,8 +12,10 @@ import '../../core/services/guidance_alert_service.dart';
 import '../../core/services/haptics_service.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/place_address_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/checkpoint_stage_layout.dart';
+import '../camera/trip_capture_provider.dart';
 import '../history/trip_history_provider.dart';
 import '../route_setup/route_plan_provider.dart';
 import 'help_sheet.dart';
@@ -24,6 +26,8 @@ bool get _inWidgetTest {
   final name = WidgetsBinding.instance.runtimeType.toString();
   return name.contains('AutomatedTestWidgetsFlutterBinding');
 }
+
+enum _StopGuidanceChoice { recordAndEnd, endWithoutRecord, returnToGuidance }
 
 /// ルート案内。見本写真・方角・距離・ヘルプを扱う。
 class NavigationScreen extends ConsumerStatefulWidget {
@@ -59,6 +63,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
         ref.read(helpCountProvider.notifier).reset();
         ref.read(navigationSessionStartedProvider.notifier).markStarted();
         ref.read(tripClockProvider.notifier).markStarted();
+        ref.read(earlyEndProvider.notifier).reset();
       }
       _startSensors(fallback);
       ref.read(notificationControllerProvider).requestPermission();
@@ -103,28 +108,104 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     });
   }
 
-  Future<bool> _confirmStopGuidance() async {
-    final confirmed = await showDialog<bool>(
+  Future<_StopGuidanceChoice?> _confirmStopGuidance() {
+    return showDialog<_StopGuidanceChoice>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: AppColors.surfaceCard,
-          title: const Text('案内を中止しますか？'),
-          content: const Text('中止すると地図に戻ります。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('続ける'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('中止する'),
-            ),
-          ],
+          title: const Text(
+            '案内を中止しますか？',
+            textAlign: TextAlign.center,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 49,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop(_StopGuidanceChoice.recordAndEnd),
+                  child: const Text('ルートを記録して終了'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 49,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop(_StopGuidanceChoice.endWithoutRecord),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                  child: const Text('記録せずに終了'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 49,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop(_StopGuidanceChoice.returnToGuidance),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                  child: const Text('案内に戻る'),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
-    return confirmed == true;
+  }
+
+  Future<void> _handleStopChoice(_StopGuidanceChoice? choice) async {
+    if (choice == null || choice == _StopGuidanceChoice.returnToGuidance) {
+      return;
+    }
+    if (choice == _StopGuidanceChoice.endWithoutRecord) {
+      _stopGuidance();
+      return;
+    }
+    await _recordAndEnd();
+  }
+
+  Future<void> _recordAndEnd() async {
+    final progress = ref.read(navigationProgressProvider);
+    var name = progress.current.name;
+    final address = await const PlaceAddressService().lookup(
+      latitude: _fix.latitude,
+      longitude: _fix.longitude,
+    );
+    if (address != null && address.isNotEmpty) {
+      name = address;
+    }
+    if (!mounted) {
+      return;
+    }
+    ref.read(earlyEndProvider.notifier).mark(
+      EarlyEndLocation(
+        latitude: _fix.latitude,
+        longitude: _fix.longitude,
+        name: name,
+      ),
+    );
+    ref.read(navigationSessionStartedProvider.notifier).reset();
+    ref.read(notificationControllerProvider).cancelGuidance();
+    context.go(AppRoutes.goal);
   }
 
   void _handleGuidanceAlerts(LocationFix fix) {
@@ -156,6 +237,9 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   void _stopGuidance() {
     ref.read(navigationSessionStartedProvider.notifier).reset();
     ref.read(notificationControllerProvider).cancelGuidance();
+    ref.read(tripCaptureProvider.notifier).reset();
+    ref.read(tripClockProvider.notifier).reset();
+    ref.read(earlyEndProvider.notifier).reset();
     context.go(AppRoutes.map);
   }
 
@@ -173,12 +257,16 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
           progress: progress,
           helpCount: ref.read(helpCountProvider),
           onEndGuidance: () async {
-            final confirmed = await _confirmStopGuidance();
-            if (confirmed && sheetContext.mounted) {
+            final choice = await _confirmStopGuidance();
+            if (choice == null ||
+                choice == _StopGuidanceChoice.returnToGuidance) {
+              return;
+            }
+            if (sheetContext.mounted) {
               Navigator.of(sheetContext).pop();
-              if (mounted) {
-                _stopGuidance();
-              }
+            }
+            if (mounted) {
+              await _handleStopChoice(choice);
             }
           },
         );
@@ -246,9 +334,9 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
         leading: IconButton(
           tooltip: '案内を中止',
           onPressed: () async {
-            final confirmed = await _confirmStopGuidance();
-            if (confirmed && mounted) {
-              _stopGuidance();
+            final choice = await _confirmStopGuidance();
+            if (mounted) {
+              await _handleStopChoice(choice);
             }
           },
           icon: const Icon(Icons.close),
@@ -460,77 +548,25 @@ class _ActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        _RoundAction(
-          icon: Icons.info_outline,
-          label: '詳細',
-          size: 56,
-          onTap: onDetails,
-        ),
-        _RoundAction(
-          icon: Icons.photo_camera_outlined,
-          label: 'カメラ起動',
-          size: 84,
-          filled: true,
-          onTap: onCamera,
-        ),
-        _RoundAction(
-          icon: Icons.help_outline,
-          label: '迷った？',
-          size: 56,
-          onTap: onHelp,
-        ),
-      ],
-    );
-  }
-}
-
-class _RoundAction extends StatelessWidget {
-  const _RoundAction({
-    required this.icon,
-    required this.label,
-    required this.size,
-    required this.onTap,
-    this.filled = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final double size;
-  final VoidCallback onTap;
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Material(
-              color: filled ? AppColors.brownButton : AppColors.surfaceButton,
-              shape: const CircleBorder(),
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: Icon(
-                  icon,
-                  color: AppColors.onBrown,
-                  size: filled ? 36 : 26,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(label, style: textTheme.bodySmall),
-          ],
-        ),
+    return CheckpointActionBar(
+      left: CheckpointRoundAction(
+        icon: Icons.info_outline,
+        label: '詳細',
+        size: 56,
+        onTap: onDetails,
+      ),
+      center: CheckpointRoundAction(
+        icon: Icons.photo_camera_outlined,
+        label: 'カメラ起動',
+        size: 84,
+        filled: true,
+        onTap: onCamera,
+      ),
+      right: CheckpointRoundAction(
+        icon: Icons.help_outline,
+        label: '迷った？',
+        size: 56,
+        onTap: onHelp,
       ),
     );
   }
