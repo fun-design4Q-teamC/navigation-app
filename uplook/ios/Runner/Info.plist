@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Uplook</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>uplook</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- 徒歩案内で現在地を使う（geolocator）。 -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>現在地を使って、チェックポイントまでの徒歩案内を行います。</string>
+	<!-- 案内中にアプリを閉じても接近通知を届けるため、バックグラウンドでも位置を使います。 -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>ルート案内中は、アプリを閉じている間も現在地を確認し、チェックポイントへの接近をお知らせします。</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<!-- 景色の照合でカメラを起動する（camera）。 -->
+	<key>NSCameraUsageDescription</key>
+	<string>景色の照合のため、カメラで写真を撮影します。</string>
+	<!-- 進行方向の案内で方位センサーを使う（flutter_compass）。 -->
+	<key>NSMotionUsageDescription</key>
+	<string>進行方向を案内するため、端末の方位を使用します。</string>
+	<!-- 旅の記録の写真をフレーム付きで保存する（gal）。 -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>撮影した写真をフレーム付きで写真ライブラリへ保存します。</string>
+	<!--
+	  Google Maps SDK（iOS）の API キーは、このファイルへ直書きしないでください。
+	  Dart 側はプロジェクトルートの .env（GOOGLE_MAPS_API_KEY）を EnvConfig が読みます。
+	  地図をネイティブ初期化する段階になったら、キーを xcconfig に置き、
+	  次の2行のコメントを外して $(GOOGLE_MAPS_API_KEY) を展開してください。
+	  AppDelegate.swift のコメントも合わせて見てください。
+	-->
+	
+	<key>GMSApiKey</key>
+	<string>$(GOOGLE_MAPS_API_KEY)</string>
+	
+</dict>
+</plist>

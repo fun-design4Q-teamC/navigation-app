@@ -1,0 +1,45 @@
+# アプリアイコン生成設定。
+# 元画像を assets/icon/ に置いたあと、次を実行する:
+#   dart run flutter_launcher_icons
+#
+# 必須:
+#   assets/icon/icon.png  … 1024x1024 の正方形 PNG。余白なしで全面を使う。
+#
+# 任意（置いた場合だけ、下のコメントを外す）:
+#   assets/icon/icon_foreground.png     … Android アダプティブ用。透過 PNG。中央にロゴ。
+#   assets/icon/icon_monochrome.png     … Android 13+ テーマアイコン用。単色・透過。
+#   assets/icon/icon_dark.png           … iOS 18+ ダーク用。透過 PNG。
+#   assets/icon/icon_tinted.png         … iOS 18+ ティント用。グレースケール。
+
+flutter_launcher_icons:
+  image_path: "assets/icon/icon.png"
+
+  android: true
+  min_sdk_android: 21
+  adaptive_icon_background: "#FCFAF6"
+  adaptive_icon_foreground: "assets/icon/icon.png"
+  adaptive_icon_foreground_inset: 16
+  # adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  # adaptive_icon_monochrome: "assets/icon/icon_monochrome.png"
+
+  ios: true
+  remove_alpha_ios: true
+  background_color_ios: "#FCFAF6"
+  # image_path_ios_dark_transparent: "assets/icon/icon_dark.png"
+  # image_path_ios_tinted_grayscale: "assets/icon/icon_tinted.png"
+  # desaturate_tinted_to_grayscale_ios: true
+
+  web:
+    generate: true
+    image_path: "assets/icon/icon.png"
+    background_color: "#FCFAF6"
+    theme_color: "#FCFAF6"
+
+  macos:
+    generate: true
+    image_path: "assets/icon/icon.png"
+
+  windows:
+    generate: true
+    image_path: "assets/icon/icon.png"
+    icon_size: 256

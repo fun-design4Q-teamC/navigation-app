@@ -1,0 +1,2098 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>空き時間ナビ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-outer: #eef3f0;
+    --bg-app: #f8fbf9;
+    --bg-panel: #ffffff;
+    --bg-input: #f1f6f3;
+    --border: #dce7e1;
+    --border-strong: #bfd1c7;
+    --text-main: #2e3e36;
+    --text-sub: #64786e;
+    --accent: #73ad8e;
+    --accent-deep: #538c6e;
+    --accent-soft: #e7f3ec;
+    --cyan: #72a5c4;
+    --cyan-deep: #4e83a3;
+    --cyan-soft: #eaf4fa;
+    --amber: #d1a054;
+    --amber-soft: #fbf3e6;
+    --red: #d17575;
+    --red-soft: #fbeaea;
+    --font-jp: "Zen Maru Gothic", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    --font-num: "Plus Jakarta Sans", "Zen Maru Gothic", sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-outer);
+    color: var(--text-main);
+    font-family: var(--font-jp);
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  .num {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app-wrapper {
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    justify-content: center;
+    background: var(--bg-outer);
+  }
+
+  .app-shell {
+    width: 100%;
+    max-width: 460px;
+    height: 100%;
+    background: var(--bg-app);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  @media (max-width: 460px) {
+    .app-shell {
+      border-left: none;
+      border-right: none;
+    }
+  }
+
+  .view {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+  .view.active { display: flex; }
+
+  /* Top Bar */
+  .step-topbar {
+    padding: 14px 20px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .app-name-subtle {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-sub);
+    letter-spacing: 0.04em;
+  }
+  .step-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .step-dot {
+    width: 22px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--border);
+    transition: all 0.2s;
+  }
+  .step-dot.active {
+    width: 34px;
+    background: var(--accent);
+  }
+
+  .back-link {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-strong);
+    color: var(--text-main);
+    border-radius: 999px;
+    padding: 5px 13px;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  /* Centered Stage */
+  .centered-stage {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    scrollbar-width: none;
+  }
+  .centered-stage::-webkit-scrollbar { display: none; }
+
+  .centered-inner {
+    width: 100%;
+    max-width: 392px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Start Screen Welcome Hero */
+  .start-hero {
+    text-align: center;
+    padding: 4px 8px 2px;
+  }
+  .start-illustration {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--accent-soft);
+    border: 1px solid #cde2d6;
+    border-radius: 999px;
+    padding: 8px 18px;
+    margin-bottom: 10px;
+  }
+  .start-catch {
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--text-main);
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+  }
+  .start-lead {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-sub);
+    margin-top: 4px;
+  }
+
+  /* Soft Pastel Matte Cards */
+  .form-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 18px;
+    text-align: center;
+    box-shadow: 0 3px 12px rgba(46, 62, 54, 0.03);
+  }
+
+  .step-pill {
+    display: inline-block;
+    font-family: var(--font-num);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--accent-deep);
+    background: var(--accent-soft);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+
+  .field-label {
+    font-size: 13.5px;
+    color: var(--text-sub);
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 700;
+  }
+
+  .dot-start {
+    display: inline-block;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cyan);
+  }
+  .dot-goal {
+    display: inline-block;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 112px;
+    gap: 8px;
+    align-items: center;
+  }
+
+  select, input[type="time"], input[type="text"] {
+    width: 100%;
+    height: 48px;
+    background: var(--bg-input);
+    color: var(--text-main);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 13px;
+    padding: 0 10px;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: inherit;
+    outline: none;
+    text-align: center;
+    text-align-last: center;
+  }
+  select:focus, input[type="time"]:focus, input[type="text"]:focus {
+    border-color: var(--accent);
+    background: var(--bg-panel);
+  }
+  input[type="time"] {
+    font-family: var(--font-num);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .route-connector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 10px 0;
+    color: var(--text-sub);
+    font-size: 12px;
+    font-weight: 700;
+    gap: 10px;
+  }
+  .route-connector::before,
+  .route-connector::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Step 1: Departure -> Fastest Arrival Card */
+  .time-flow-card {
+    background: var(--cyan-soft);
+    border: 1.5px solid #cde0ec;
+    border-radius: 20px;
+    padding: 15px 16px;
+    text-align: center;
+  }
+  .time-flow-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  .time-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .time-box-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-sub);
+    margin-bottom: 2px;
+  }
+  .time-box-val {
+    font-family: var(--font-num);
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+  .time-box-val.highlight-cyan { color: var(--cyan-deep); }
+  .time-mid-leg {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--cyan-deep);
+    padding-top: 8px;
+  }
+  .time-mid-arrow {
+    font-size: 16px;
+    line-height: 1.1;
+    color: var(--text-sub);
+  }
+
+  /* Step 2: Formula-style Time Calculation Card */
+  .schedule-summary-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 16px;
+    text-align: center;
+    box-shadow: 0 3px 12px rgba(46, 62, 54, 0.03);
+  }
+  .formula-header {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-sub);
+    margin-bottom: 8px;
+  }
+  .formula-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--accent-soft);
+    border: 1.5px solid #cde2d6;
+    border-radius: 15px;
+    padding: 12px 10px;
+    margin-bottom: 12px;
+  }
+  .f-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .f-lbl {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-sub);
+    margin-bottom: 2px;
+  }
+  .f-val {
+    font-family: var(--font-num);
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+  }
+  .f-val.plus-val {
+    font-family: var(--font-jp);
+    font-size: 16.5px;
+    font-weight: 900;
+    color: var(--accent-deep);
+  }
+  .f-val.goal-val {
+    font-size: 22px;
+    color: var(--accent-deep);
+  }
+  .f-op {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-sub);
+    padding-top: 12px;
+  }
+  .depart-note {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-sub);
+    margin-top: -6px;
+    margin-bottom: 12px;
+  }
+
+  /* Stepper Controls */
+  .extra-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .stepper-btn {
+    width: 56px;
+    height: 42px;
+    border-radius: 12px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .stepper-btn:active { transform: scale(0.97); }
+  .extra-big {
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--accent-deep);
+    font-variant-numeric: tabular-nums;
+    min-width: 144px;
+    text-align: center;
+  }
+
+  .quick-presets {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .chip-btn {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text-sub);
+    border-radius: 999px;
+    padding: 5px 13px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .chip-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  /* Centered Mood Selector */
+  .mood-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .mood-btn {
+    background: var(--bg-input);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 10px;
+    cursor: pointer;
+    color: var(--text-main);
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.15s;
+  }
+  .mood-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-deep);
+  }
+  .mood-icon {
+    font-size: 19px;
+    line-height: 1;
+  }
+  .mood-title { font-size: 15px; font-weight: 700; }
+
+  /* Bottom Action Bar */
+  .bottom-action-bar {
+    padding: 10px 22px 22px;
+    background: var(--bg-app);
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .btn-primary {
+    width: 100%;
+    height: 52px;
+    border-radius: 15px;
+    border: none;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 16.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 12px rgba(115, 173, 142, 0.25);
+  }
+  .btn-primary:active { background: var(--accent-deep); }
+
+  .btn-secondary {
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    padding: 0 12px;
+  }
+
+  /* ================= VIEW 3 & 4: MAP & ROUTES ================= */
+  .map-stage {
+    position: relative;
+    height: 270px;
+    flex-shrink: 0;
+    background: #e5eff5;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .map-stage.compact { height: 230px; }
+
+  .map-top-bar {
+    position: absolute;
+    top: 10px;
+    left: 14px;
+    right: 14px;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .map-pill {
+    pointer-events: auto;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 5px 13px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+
+  #hakodate-svg, #nav-svg { width: 100%; height: 100%; display: block; }
+  .route-anim { stroke-dasharray: 8 6; animation: dashFlow 1.6s linear infinite; }
+  @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+  .spot-pin-group { cursor: pointer; }
+
+  .map-popover {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 10px;
+    z-index: 25;
+    background: var(--bg-panel);
+    border: 1.5px solid var(--accent);
+    border-radius: 14px;
+    padding: 11px 14px;
+    box-shadow: 0 6px 16px rgba(46, 62, 54, 0.1);
+    display: none;
+  }
+  .map-popover.show { display: block; }
+
+  .sheet-area {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-app);
+  }
+
+  .route-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 10px 16px 8px;
+    flex-shrink: 0;
+  }
+  .route-tab {
+    background: var(--bg-panel);
+    border: 1.5px solid var(--border);
+    border-radius: 13px;
+    padding: 9px 6px;
+    text-align: center;
+    cursor: pointer;
+    color: var(--text-sub);
+    font-family: inherit;
+  }
+  .route-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text-main);
+  }
+  .rt-name { font-size: 14.5px; font-weight: 900; }
+  .rt-sub { font-family: var(--font-num); font-size: 12.5px; margin-top: 2px; font-weight: 700; }
+
+  .route-detail-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 16px 12px;
+    scrollbar-width: none;
+  }
+  .route-detail-scroll::-webkit-scrollbar { display: none; }
+
+  .route-hero-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 11px 14px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  .badge-green { background: var(--accent-soft); color: var(--accent-deep); }
+  .badge-amber { background: var(--amber-soft); color: #9c722c; }
+  .badge-red { background: var(--red-soft); color: #a64d4d; }
+  .badge-cyan { background: var(--cyan-soft); color: var(--cyan-deep); }
+  .badge-accent { background: var(--accent-soft); color: var(--accent-deep); }
+
+  /* Timeline */
+  .timeline { display: flex; flex-direction: column; }
+  .tl-item {
+    display: grid;
+    grid-template-columns: 52px 20px 1fr;
+    gap: 6px;
+  }
+  .tl-time {
+    font-family: var(--font-num);
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    padding-top: 5px;
+    text-align: right;
+  }
+  .tl-rail { display: flex; flex-direction: column; align-items: center; }
+  .tl-node {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 2px solid var(--cyan);
+    background: var(--bg-panel);
+    margin-top: 8px;
+  }
+  .tl-node.start { border-color: var(--cyan); background: var(--cyan); }
+  .tl-node.detour { border-color: var(--accent); background: var(--bg-panel); }
+  .tl-node.goal, .tl-node.done { border-color: var(--accent); background: var(--accent); }
+  .tl-node.current {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: 0 0 0 4px rgba(115, 173, 142, 0.25);
+  }
+  .tl-line {
+    width: 1.5px;
+    flex: 1;
+    min-height: 14px;
+    background: var(--border-strong);
+    margin: 3px 0;
+  }
+  .tl-item:last-child .tl-line { display: none; }
+  .tl-body { padding-bottom: 8px; }
+  .tl-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 10px 12px;
+  }
+  .tl-card.active-step {
+    border-color: var(--accent);
+    border-width: 1.5px;
+    background: var(--accent-soft);
+  }
+  .tl-card.done-step { opacity: 0.55; }
+  .tl-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .tl-leg {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-sub);
+    margin: 2px 0 3px 2px;
+  }
+
+  /* Navigation strip */
+  .nav-status-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 9px 16px;
+    flex-shrink: 0;
+  }
+  .nav-clock-box { display: flex; align-items: center; gap: 10px; }
+  .nav-now { font-family: var(--font-num); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sim-btn {
+    background: var(--accent-soft);
+    border: 1px solid var(--border-strong);
+    color: var(--accent-deep);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .nav-actions-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .btn-replan {
+    height: 48px;
+    border-radius: 13px;
+    border: 1.5px solid var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+    font-size: 14.5px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-advance {
+    height: 48px;
+    border-radius: 13px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Replan Modal */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(46, 62, 54, 0.32);
+    backdrop-filter: blur(2px);
+    z-index: 60;
+    display: none;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .modal-backdrop.open { display: flex; }
+  .replan-sheet {
+    background: var(--bg-app);
+    border-top: 1px solid var(--border-strong);
+    border-radius: 22px 22px 0 0;
+    max-height: 85%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 18px;
+  }
+  .sheet-handle {
+    width: 38px;
+    height: 4px;
+    background: var(--border-strong);
+    border-radius: 999px;
+    margin: 9px auto 6px;
+  }
+  .sheet-header {
+    padding: 4px 18px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .sheet-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 18px 14px;
+  }
+  .replan-mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+  .rm-tab {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 9px 6px;
+    color: var(--text-sub);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .rm-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-deep);
+  }
+  .candidate-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 9px;
+    cursor: pointer;
+  }
+
+  .toast {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    right: 20px;
+    z-index: 90;
+    background: var(--bg-panel);
+    border: 1.5px solid var(--accent);
+    border-radius: 12px;
+    padding: 11px 14px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    box-shadow: 0 6px 16px rgba(46, 62, 54, 0.12);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-10px);
+    transition: all 0.2s;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+  <div class="app-wrapper">
+    <div class="app-shell">
+
+      <div class="toast" id="toast">計画を立て直しました</div>
+
+      <!-- ================= VIEW 1: START SCREEN ================= -->
+      <section class="view active" id="view-step1">
+        <div class="step-topbar">
+          <span class="app-name-subtle">空き時間ナビ（仮）</span>
+          <div class="step-dots">
+            <span class="step-dot active"></span>
+            <span class="step-dot"></span>
+          </div>
+        </div>
+
+        <div class="centered-stage">
+          <div class="centered-inner">
+            <!-- Start Welcome Hero -->
+            <div class="start-hero">
+              <div class="start-illustration">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#538c6e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="6" cy="19" r="3"/>
+                  <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/>
+                  <circle cx="18" cy="5" r="3"/>
+                </svg>
+                <span style="font-size:12.5px;font-weight:700;color:var(--accent-deep);">寄り道ルート提案</span>
+              </div>
+              <div class="start-catch">空き時間、どこ寄る？</div>
+              <div class="start-lead">出発地と目的地を入れて、ちょうどいい寄り道を探そう</div>
+            </div>
+
+            <!-- Start & Goal Card -->
+            <div class="form-card">
+              <span class="step-pill">STEP 1 / 2</span>
+
+              <div>
+                <label class="field-label" for="start-spot">
+                  <span class="dot-start"></span>出発地と時間
+                </label>
+                <div class="field-row">
+                  <select id="start-spot" aria-label="出発場所"></select>
+                  <input type="time" id="start-time" value="13:30" aria-label="出発時刻">
+                </div>
+              </div>
+
+              <div class="route-connector">↓</div>
+
+              <div>
+                <label class="field-label" for="goal-spot">
+                  <span class="dot-goal"></span>目的地
+                </label>
+                <select id="goal-spot" aria-label="目的地"></select>
+              </div>
+            </div>
+
+            <!-- Clear Departure -> Fastest Arrival Card -->
+            <div class="time-flow-card">
+              <div class="time-flow-row">
+                <div class="time-box">
+                  <span class="time-box-label">出発時間</span>
+                  <span class="time-box-val" id="step1-start-time">13:30</span>
+                </div>
+                <div class="time-mid-leg">
+                  <span id="fastest-eta-mode">徒歩 10分</span>
+                  <span class="time-mid-arrow">→</span>
+                </div>
+                <div class="time-box">
+                  <span class="time-box-label">最短到着時間</span>
+                  <span class="time-box-val highlight-cyan" id="fastest-eta-val">13:40</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bottom-action-bar">
+          <button class="btn-primary" onclick="goToStep2()">
+            <span>空き時間を設定してスタート</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 2: FREE TIME & MOOD ================= -->
+      <section class="view" id="view-step2">
+        <div class="step-topbar">
+          <button class="back-link" onclick="switchView('view-step1')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 18-6-6 6-6"/></svg>
+            戻る
+          </button>
+          <div class="step-dots">
+            <span class="step-dot"></span>
+            <span class="step-dot active"></span>
+          </div>
+          <span class="app-name-subtle">空き時間ナビ（仮）</span>
+        </div>
+
+        <div class="centered-stage">
+          <div class="centered-inner">
+
+            <!-- Clear Formula: Fastest Arrival + Added Free Time = Target Arrival -->
+            <div class="schedule-summary-card">
+              <span class="step-pill">STEP 2 / 2</span>
+              <div class="formula-header">最短到着時間に空き時間を足した目標到着時間</div>
+
+              <div class="formula-box">
+                <div class="f-item">
+                  <span class="f-lbl">最短到着</span>
+                  <span class="f-val" id="step2-fastest-time">13:40</span>
+                </div>
+                <span class="f-op">＋</span>
+                <div class="f-item">
+                  <span class="f-lbl">空き時間</span>
+                  <span class="f-val plus-val" id="formula-extra-time">1時間30分</span>
+                </div>
+                <span class="f-op">＝</span>
+                <div class="f-item">
+                  <span class="f-lbl">目標到着</span>
+                  <span class="f-val goal-val" id="goal-eta-sub">15:10</span>
+                </div>
+              </div>
+
+              <div class="depart-note">（出発 <span class="num" id="step2-start-time">13:30</span> ／ 移動 <span id="step2-direct-min">10分</span>）</div>
+
+              <div class="field-label">追加する空き時間</div>
+              <div class="extra-row">
+                <button class="stepper-btn" type="button" onclick="stepExtraMin(-15)">-15分</button>
+                <div class="extra-big" id="extra-display">+ 1時間30分</div>
+                <button class="stepper-btn" type="button" onclick="stepExtraMin(15)">+15分</button>
+              </div>
+
+              <div class="quick-presets" id="extra-chips">
+                <button class="chip-btn" data-extra="30" onclick="setExtraMin(30)">+30分</button>
+                <button class="chip-btn" data-extra="60" onclick="setExtraMin(60)">+1時間</button>
+                <button class="chip-btn active" data-extra="90" onclick="setExtraMin(90)">+1時間30分</button>
+                <button class="chip-btn" data-extra="120" onclick="setExtraMin(120)">+2時間</button>
+              </div>
+            </div>
+
+            <!-- Centered Mood Card -->
+            <div class="form-card">
+              <div class="field-label" style="margin-bottom:10px;">今の気分</div>
+              <div class="mood-grid" id="mood-grid">
+                <button class="mood-btn active" data-mood="mix">
+                  <span class="mood-icon">🧭</span>
+                  <div class="mood-title">おまかせ</div>
+                </button>
+                <button class="mood-btn" data-mood="food">
+                  <span class="mood-icon">🍔</span>
+                  <div class="mood-title">グルメ</div>
+                </button>
+                <button class="mood-btn" data-mood="view">
+                  <span class="mood-icon">📸</span>
+                  <div class="mood-title">景色・散歩</div>
+                </button>
+                <button class="mood-btn" data-mood="cafe">
+                  <span class="mood-icon">☕</span>
+                  <div class="mood-title">カフェ・土産</div>
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="bottom-action-bar">
+          <button class="btn-primary" id="btn-generate" onclick="generateAndShowRoutes()">
+            <span>ルートを3つ作る</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 3: ROUTE SELECTION & MAP ================= -->
+      <section class="view" id="view-routes">
+        <div class="map-stage">
+          <div class="map-top-bar">
+            <button class="map-pill" onclick="switchView('view-step2')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 18-6-6 6-6"/></svg>
+              戻る
+            </button>
+            <div class="map-pill" style="cursor:default;" id="routes-summary-pill">
+              出発 13:30 → 目標 15:10
+            </div>
+          </div>
+
+          <svg id="hakodate-svg" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice"></svg>
+          <div class="map-popover" id="routes-popover"></div>
+        </div>
+
+        <div class="sheet-area">
+          <div class="route-tabs" id="route-tabs"></div>
+          <div class="route-detail-scroll" id="route-detail-scroll"></div>
+        </div>
+
+        <div class="bottom-action-bar" style="padding-top:8px;">
+          <button class="btn-primary" onclick="startNavigation()">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            <span id="btn-start-nav-text">案内スタート</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 4: ACTIVE NAVIGATION ================= -->
+      <section class="view" id="view-nav">
+        <div class="map-stage compact">
+          <div class="map-top-bar">
+            <button class="map-pill" onclick="switchView('view-routes')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 18-6-6 6-6"/></svg>
+              ルート変更
+            </button>
+            <div class="map-pill" style="cursor:default;border-color:var(--accent);" id="nav-goal-pill">
+              目標到着 15:10
+            </div>
+          </div>
+
+          <svg id="nav-svg" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice"></svg>
+          <div class="map-popover" id="nav-popover"></div>
+        </div>
+
+        <div class="nav-status-strip">
+          <div class="nav-clock-box">
+            <div class="nav-now" id="nav-clock">13:30</div>
+            <button class="sim-btn" onclick="shiftSimTime(10)">+10分進める</button>
+          </div>
+          <div style="text-align:right;" id="nav-buffer-box">
+            <span class="badge badge-green">余裕 +14分</span>
+          </div>
+        </div>
+
+        <div class="route-detail-scroll" id="nav-timeline-scroll" style="padding-top:10px;"></div>
+
+        <div class="bottom-action-bar" style="padding-top:8px;">
+          <div class="nav-actions-grid">
+            <button class="btn-replan" onclick="openReplanModal()">
+              立て直す
+            </button>
+            <button class="btn-advance" id="btn-advance" onclick="advanceStep()">
+              次へ進む →
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= MODAL: REPLAN ON THE SPOT ================= -->
+      <div class="modal-backdrop" id="replan-modal">
+        <div class="replan-sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <div>
+              <div style="font-size:17px;font-weight:900;">計画を立て直す</div>
+              <div style="font-size:12.5px;color:var(--text-sub);font-weight:500;" id="replan-context-sub">現在：函館駅</div>
+            </div>
+            <button class="btn-secondary" style="height:32px;padding:0 12px;" onclick="closeReplanModal()">閉じる</button>
+          </div>
+
+          <div class="sheet-scroll">
+            <div class="replan-mode-tabs">
+              <button class="rm-tab active" data-rmode="spot" onclick="setReplanMode('spot')">👀 店を見つけた</button>
+              <button class="rm-tab" data-rmode="delay" onclick="setReplanMode('delay')">⏰ 時間が押した</button>
+              <button class="rm-tab" data-rmode="mood" onclick="setReplanMode('mood')">🔄 気分変更</button>
+            </div>
+
+            <div id="rm-panel-spot">
+              <select id="replan-spot-select" style="margin-bottom:10px;"></select>
+              <div id="custom-spot-box" style="display:none;margin-bottom:10px;">
+                <input type="text" id="custom-spot-name" placeholder="お店の名前" value="見つけた気になる店">
+              </div>
+              <div class="quick-presets" style="margin-bottom:14px;" id="replan-stay-chips">
+                <button class="chip-btn" data-stay="15" onclick="setReplanStay(15)">15分</button>
+                <button class="chip-btn active" data-stay="25" onclick="setReplanStay(25)">25分</button>
+                <button class="chip-btn" data-stay="40" onclick="setReplanStay(40)">40分</button>
+              </div>
+            </div>
+
+            <div id="rm-panel-delay" style="display:none;">
+              <div class="quick-presets" style="margin-bottom:14px;" id="replan-delay-chips">
+                <button class="chip-btn active" data-delay="15" onclick="setReplanDelay(15)">+15分</button>
+                <button class="chip-btn" data-delay="25" onclick="setReplanDelay(25)">+25分</button>
+                <button class="chip-btn" data-delay="40" onclick="setReplanDelay(40)">+40分</button>
+              </div>
+            </div>
+
+            <div id="rm-panel-mood" style="display:none;">
+              <div class="quick-presets" style="margin-bottom:14px;" id="replan-mood-chips">
+                <button class="chip-btn active" data-rmood="food" onclick="setReplanMood('food')">🍔 グルメ</button>
+                <button class="chip-btn" data-rmood="cafe" onclick="setReplanMood('cafe')">☕ 休憩</button>
+                <button class="chip-btn" data-rmood="view" onclick="setReplanMood('view')">📸 景色</button>
+                <button class="chip-btn" data-rmood="direct" onclick="setReplanMood('direct')">⚡ 直行</button>
+              </div>
+            </div>
+
+            <div id="replan-candidates"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+// ==================== 1. HAKODATE MOCK DATA ====================
+const SPOTS = [
+  { id: 'hakodate_mt', name: '函館山ロープウェイ山麓駅', short: 'ロープウェイ駅', area: 'motomachi', x: 76, y: 248, cat: 'view', stay: 20, minStay: 10, tram: true,
+    note: '山麓周辺を歩くだけでも雰囲気あり。坂の街の入口。', isStart: true, isGoal: true },
+  { id: 'hachimanzaka', name: '八幡坂・元町エリア', short: '八幡坂', area: 'motomachi', x: 96, y: 222, cat: 'view', stay: 25, minStay: 15, tram: true,
+    note: '海へ真っすぐ抜ける絶景坂。', isStart: true, isGoal: true },
+  { id: 'kokaido', name: '旧函館区公会堂・元町公園', short: '元町公園', area: 'motomachi', x: 72, y: 196, cat: 'view', stay: 25, minStay: 15, tram: false,
+    note: '函館湾を一望できる高台。', isStart: false, isGoal: false },
+  { id: 'motomachi_cafe', name: '元町ロケーションカフェ', short: '元町カフェ', area: 'motomachi', x: 108, y: 202, cat: 'cafe', stay: 30, minStay: 20, tram: true,
+    note: '落ち着く珈琲店。小休止に最適。', isStart: false, isGoal: false },
+  { id: 'redbrick', name: '金森赤レンガ倉庫', short: '赤レンガ倉庫', area: 'bay', x: 136, y: 208, cat: 'shop', stay: 35, minStay: 20, tram: true,
+    note: 'お土産・地ビール・雑貨が揃うベイエリアの定番。', isStart: true, isGoal: true },
+  { id: 'luckypierrot_bay', name: 'ラッキーピエロ ベイエリア本店', short: 'ラッピ本店', area: 'bay', x: 122, y: 224, cat: 'food', stay: 35, minStay: 25, tram: true,
+    note: '函館名物チャイニーズチキンバーガー。', isStart: true, isGoal: false },
+  { id: 'hasegawa_bay', name: 'ハセガワストア ベイエリア店', short: 'ハセスト', area: 'bay', x: 128, y: 235, cat: 'food', stay: 20, minStay: 15, tram: true,
+    note: '名物「やきとり弁当」を店内で注文。', isStart: false, isGoal: false },
+  { id: 'lavista', name: 'ラビスタ函館ベイ（ホテル）', short: 'ラビスタ函館', area: 'bay', x: 158, y: 196, cat: 'hotel', stay: 0, minStay: 0, tram: true,
+    note: 'ベイエリアの人気ホテル。', isStart: false, isGoal: true },
+  { id: 'century', name: 'センチュリーマリーナ函館', short: 'センチュリー', area: 'station', x: 178, y: 176, cat: 'hotel', stay: 0, minStay: 0, tram: true,
+    note: '函館駅＆朝市すぐ近くのホテル。', isStart: false, isGoal: true },
+  { id: 'asaichi', name: '函館朝市・どんぶり横丁', short: '函館朝市', area: 'station', x: 192, y: 158, cat: 'food', stay: 35, minStay: 20, tram: true,
+    note: '海鮮丼・イカ釣り・食べ歩きスポット。', isStart: true, isGoal: true },
+  { id: 'station', name: 'JR函館駅・ハコビバ', short: '函館駅', area: 'station', x: 208, y: 148, cat: 'hub', stay: 20, minStay: 10, tram: true,
+    note: '駅ナカお土産店や隣接施設でサクッと寄れる。', isStart: true, isGoal: true },
+  { id: 'luckypierrot_ekimae', name: 'ラッキーピエロ 函館駅前店', short: 'ラッピ駅前', area: 'station', x: 222, y: 156, cat: 'food', stay: 30, minStay: 20, tram: true,
+    note: '駅からすぐ。サクッと小腹を満たせる。', isStart: false, isGoal: false },
+  { id: 'daimon', name: '大門横丁・駅前屋台街', short: '大門横丁', area: 'daimon', x: 235, y: 140, cat: 'food', stay: 35, minStay: 20, tram: true,
+    note: '昭和レトロな屋台街。', isStart: true, isGoal: true },
+  { id: 'siesta', name: 'シエスタハコダテ（五稜郭前）', short: 'シエスタ', area: 'goryokaku', x: 298, y: 102, cat: 'cafe', stay: 25, minStay: 15, tram: true,
+    note: '五稜郭エリアの複合施設。カフェで時間調整しやすい。', isStart: true, isGoal: false },
+  { id: 'goryokaku', name: '五稜郭公園・五稜郭タワー', short: '五稜郭', area: 'goryokaku', x: 332, y: 66, cat: 'view', stay: 40, minStay: 25, tram: true,
+    note: '星形の城郭とタワー展望台。', isStart: true, isGoal: true },
+  { id: 'rokkatei', name: '六花亭 五稜郭店（喫茶）', short: '六花亭五稜郭', area: 'goryokaku', x: 344, y: 88, cat: 'cafe', stay: 30, minStay: 20, tram: false,
+    note: '五稜郭すぐ隣。お土産購入やスイーツで一息。', isStart: false, isGoal: false }
+];
+
+const SPOT_MAP = Object.fromEntries(SPOTS.map(s => [s.id, s]));
+
+function getNowHHMM() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// ==================== 2. APP STATE ====================
+const state = {
+  startId: 'station',
+  startTime: getNowHHMM(),
+  goalId: 'lavista',
+  directMin: 10,
+  extraMin: 90,
+  goalLimitMin: 900,
+  goalTime: '15:10',
+  mood: 'mix',
+  routes: [],
+  selectedRouteIdx: 0,
+  activeRoute: null,
+  currentStepIdx: 0,
+  simNowMin: 810,
+  replanMode: 'spot',
+  replanSpotId: 'luckypierrot_bay',
+  replanStay: 25,
+  replanDelay: 15,
+  replanMood: 'food',
+  replanCandidates: []
+};
+
+// ==================== 3. TIME & TRAVEL HELPERS ====================
+function toMin(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+function toHHMM(min) {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  return `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+function formatDuration(min) {
+  if (min <= 0) return '0分';
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (h === 0) return `${m}分`;
+  if (m === 0) return `${h}時間`;
+  return `${h}時間${m}分`;
+}
+
+function getLeg(a, b) {
+  if (a.id === b.id) return { minutes: 0, mode: '現地', dist: 0 };
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const dist = Math.hypot(dx, dy);
+  const walkMin = Math.max(4, Math.round(dist * 0.145));
+  if (walkMin >= 18 && a.tram && b.tram) {
+    const tramMin = Math.max(8, Math.round(dist * 0.065) + 4);
+    return { minutes: tramMin, mode: '市電＋徒歩', dist };
+  }
+  return { minutes: walkMin, mode: '徒歩', dist };
+}
+
+function buildRouteSchedule(spotList, startMin, goalLimitMin, stayOverrides = {}) {
+  const stops = [];
+  let curMin = startMin;
+  let totalMove = 0;
+
+  for (let i = 0; i < spotList.length; i++) {
+    const sp = spotList[i];
+    const isStart = i === 0;
+    const isGoal = i === spotList.length - 1;
+    let leg = { minutes: 0, mode: '' };
+    if (i > 0) {
+      leg = getLeg(spotList[i - 1], sp);
+      curMin += leg.minutes;
+      totalMove += leg.minutes;
+    }
+    const arriveMin = curMin;
+    let stayMin = 0;
+    if (!isStart && !isGoal) {
+      stayMin = stayOverrides[sp.id] !== undefined ? stayOverrides[sp.id] : sp.stay;
+    }
+    const departMin = arriveMin + stayMin;
+    curMin = departMin;
+
+    stops.push({
+      spot: sp,
+      isStart,
+      isGoal,
+      legFromPrev: leg,
+      arriveMin,
+      stayMin,
+      departMin
+    });
+  }
+
+  const etaMin = stops[stops.length - 1].arriveMin;
+  const bufferMin = goalLimitMin - etaMin;
+  return { stops, etaMin, bufferMin, totalMove };
+}
+
+// ==================== 4. ROUTE GENERATION ENGINE ====================
+function generateRoutes(startId, startMin, goalId, goalLimitMin, mood) {
+  const startSpot = SPOT_MAP[startId];
+  const goalSpot = SPOT_MAP[goalId];
+  const availableMin = goalLimitMin - startMin;
+
+  const pool = SPOTS.filter(s => s.id !== startId && s.id !== goalId && s.cat !== 'hotel');
+  const directDist = Math.max(20, getLeg(startSpot, goalSpot).dist);
+  const scoredPool = pool.map(s => {
+    const d1 = getLeg(startSpot, s).dist;
+    const d2 = getLeg(s, goalSpot).dist;
+    const detourRatio = (d1 + d2) / directDist;
+    let moodScore = 10;
+    if (mood === 'food' && s.cat === 'food') moodScore = 30;
+    else if (mood === 'view' && s.cat === 'view') moodScore = 30;
+    else if (mood === 'cafe' && (s.cat === 'cafe' || s.cat === 'shop')) moodScore = 28;
+    else if (mood === 'mix') moodScore = (s.cat === 'food' || s.cat === 'view') ? 22 : 16;
+
+    const totalScore = moodScore - detourRatio * 6;
+    return { spot: s, score: totalScore };
+  }).sort((a, b) => b.score - a.score);
+
+  const candidates = [];
+  const topSpots = scoredPool.slice(0, 10).map(x => x.spot);
+
+  for (let i = 0; i < topSpots.length; i++) {
+    for (let j = 0; j < topSpots.length; j++) {
+      if (i === j) continue;
+      const s1 = topSpots[i], s2 = topSpots[j];
+      if (s1.id.startsWith('luckypierrot_') && s2.id.startsWith('luckypierrot_')) continue;
+      for (const compact of [false, true]) {
+        const overrides = compact ? { [s1.id]: s1.minStay, [s2.id]: s2.minStay } : {};
+        const sched = buildRouteSchedule([startSpot, s1, s2, goalSpot], startMin, goalLimitMin, overrides);
+        if (sched.bufferMin >= 5 && sched.totalMove <= availableMin * 0.65) {
+          const catDiversity = s1.cat !== s2.cat ? 12 : 0;
+          const fitBonus = (s1.cat === mood ? 15 : 0) + (s2.cat === mood ? 15 : 0);
+          const bufferScore = sched.bufferMin >= 10 && sched.bufferMin <= 30 ? 15 : 6;
+          candidates.push({
+            ...sched,
+            detourCount: 2,
+            compact,
+            key: [s1.id, s2.id].sort().join('|'),
+            rankScore: 60 + catDiversity + fitBonus + bufferScore - sched.totalMove * 0.4 - (compact ? 5 : 0)
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  for (const s1 of topSpots) {
+    for (const compact of [false, true]) {
+      const overrides = compact ? { [s1.id]: s1.minStay } : {};
+      const sched = buildRouteSchedule([startSpot, s1, goalSpot], startMin, goalLimitMin, overrides);
+      if (sched.bufferMin >= 4) {
+        const fitBonus = (s1.cat === mood ? 18 : 6);
+        candidates.push({
+          ...sched,
+          detourCount: 1,
+          compact,
+          key: `${s1.id}`,
+          rankScore: 42 + fitBonus - sched.totalMove * 0.3
+        });
+        break;
+      }
+    }
+  }
+
+  const directSched = buildRouteSchedule([startSpot, goalSpot], startMin, goalLimitMin);
+  candidates.push({
+    ...directSched,
+    detourCount: 0,
+    compact: false,
+    key: 'direct',
+    rankScore: 10
+  });
+
+  candidates.sort((a, b) => b.rankScore - a.rankScore);
+  const picked = [];
+  const usedFirstStops = new Set();
+
+  for (const c of candidates) {
+    if (picked.length === 3) break;
+    const firstDetourId = c.detourCount > 0 ? c.stops[1].spot.id : 'direct';
+    if (picked.some(p => p.key === c.key)) continue;
+    if (picked.length < 2 && usedFirstStops.has(firstDetourId) && candidates.length > 5) continue;
+    picked.push(c);
+    usedFirstStops.add(firstDetourId);
+  }
+  for (const c of candidates) {
+    if (picked.length === 3) break;
+    if (!picked.some(p => p.key === c.key)) picked.push(c);
+  }
+
+  const routeColors = ['#73ad8e', '#72a5c4', '#d1a054'];
+  const labels = ['プランA', 'プランB', 'プランC'];
+
+  return picked.map((r, idx) => {
+    const detours = r.stops.slice(1, -1);
+    let themeName = '直行ショート';
+    if (detours.length === 2) {
+      const cats = detours.map(d => d.spot.cat);
+      if (cats.includes('food') && cats.includes('view')) themeName = '名物＆景色';
+      else if (cats.includes('food') && cats.includes('shop')) themeName = 'グルメ＆土産';
+      else if (cats.every(c => c === 'food')) themeName = 'ハシゴ飯';
+      else if (cats.includes('cafe')) themeName = 'まったり休憩';
+      else themeName = '王道2スポット';
+    } else if (detours.length === 1) {
+      const c = detours[0].spot.cat;
+      themeName = c === 'food' ? 'サクッと名物' : c === 'view' ? 'サクッと絶景' : c === 'cafe' ? '余裕で休憩' : '1点寄り道';
+    }
+    return {
+      ...r,
+      idx,
+      label: labels[idx],
+      themeName,
+      color: routeColors[idx]
+    };
+  });
+}
+
+function getGoalLimitMin() {
+  return state.goalLimitMin;
+}
+
+// ==================== 5. DYNAMIC REPLAN ENGINE ====================
+function computeReplanCandidates() {
+  const route = state.activeRoute;
+  if (!route) return [];
+  const currentStop = route.stops[state.currentStepIdx];
+  const currentSpot = currentStop.spot;
+  const goalSpot = route.stops[route.stops.length - 1].spot;
+  const goalLimitMin = getGoalLimitMin();
+  const nowMin = state.simNowMin;
+
+  const remainingDetours = route.stops
+    .slice(state.currentStepIdx + 1, -1)
+    .map(st => st.spot);
+
+  const results = [];
+
+  if (state.replanMode === 'spot') {
+    let targetSpot;
+    if (state.replanSpotId === '__custom__') {
+      const customTitle = (document.getElementById('custom-spot-name').value || '').trim() || '通りがかりの気になる店';
+      targetSpot = {
+        id: 'custom_' + Date.now(),
+        name: customTitle,
+        short: customTitle.slice(0, 7),
+        area: currentSpot.area,
+        x: Math.round((currentSpot.x * 2 + goalSpot.x) / 3 + 6),
+        y: Math.round((currentSpot.y * 2 + goalSpot.y) / 3 - 6),
+        cat: 'food',
+        stay: state.replanStay,
+        minStay: Math.min(15, state.replanStay),
+        tram: currentSpot.tram,
+        note: '道中で見つけたスポット'
+      };
+    } else {
+      targetSpot = SPOT_MAP[state.replanSpotId];
+    }
+
+    const stayOvr = { [targetSpot.id]: state.replanStay };
+    const otherStops = remainingDetours.filter(s => s.id !== targetSpot.id);
+    if (otherStops.length > 0) {
+      const keepOne = otherStops[0];
+      const schedFull = buildRouteSchedule([currentSpot, targetSpot, keepOne, goalSpot], nowMin, goalLimitMin, stayOvr);
+      if (schedFull.bufferMin >= 0) {
+        results.push({
+          title: `「${targetSpot.short}」追加＋「${keepOne.short}」も残す`,
+          ...schedFull
+        });
+      } else {
+        const schedTight = buildRouteSchedule(
+          [currentSpot, targetSpot, keepOne, goalSpot],
+          nowMin,
+          goalLimitMin,
+          { ...stayOvr, [keepOne.id]: keepOne.minStay }
+        );
+        if (schedTight.bufferMin >= -3) {
+          results.push({
+            title: `「${targetSpot.short}」追加＋「${keepOne.short}」短縮`,
+            ...schedTight
+          });
+        }
+      }
+    }
+
+    const schedSwap = buildRouteSchedule([currentSpot, targetSpot, goalSpot], nowMin, goalLimitMin, stayOvr);
+    results.push({
+      title: `「${targetSpot.short}」に寄ってから直行`,
+      ...schedSwap
+    });
+
+    if (schedSwap.bufferMin < 3 && state.replanStay > 15) {
+      const schedFast = buildRouteSchedule([currentSpot, targetSpot, goalSpot], nowMin, goalLimitMin, { [targetSpot.id]: 15 });
+      results.push({
+        title: `「${targetSpot.short}」に15分だけ寄る`,
+        ...schedFast
+      });
+    }
+  } else if (state.replanMode === 'delay') {
+    const delayedStart = nowMin + state.replanDelay;
+    if (remainingDetours.length > 0) {
+      const tightOvr = {};
+      remainingDetours.forEach(s => { tightOvr[s.id] = s.minStay; });
+      const sTight = buildRouteSchedule([currentSpot, ...remainingDetours, goalSpot], delayedStart, goalLimitMin, tightOvr);
+      if (sTight.bufferMin >= 0) {
+        results.push({
+          title: `滞在を短縮してそのまま回る`,
+          ...sTight,
+          delayApplied: state.replanDelay
+        });
+      }
+      if (remainingDetours.length >= 2) {
+        const dropOne = buildRouteSchedule([currentSpot, remainingDetours[0], goalSpot], delayedStart, goalLimitMin);
+        results.push({
+          title: `「${remainingDetours[1].short}」をカット`,
+          ...dropOne,
+          delayApplied: state.replanDelay
+        });
+      }
+    }
+    const sDirect = buildRouteSchedule([currentSpot, goalSpot], delayedStart, goalLimitMin);
+    results.push({
+      title: `ゴール（${goalSpot.short}）へ直行`,
+      ...sDirect,
+      delayApplied: state.replanDelay
+    });
+  } else if (state.replanMode === 'mood') {
+    if (state.replanMood === 'direct') {
+      const sDirect = buildRouteSchedule([currentSpot, goalSpot], nowMin, goalLimitMin);
+      results.push({
+        title: `ゴール（${goalSpot.short}）へ直行`,
+        ...sDirect
+      });
+    } else {
+      const fresh = generateRoutes(currentSpot.id, nowMin, goalSpot.id, goalLimitMin, state.replanMood);
+      fresh.forEach(fr => {
+        const detNames = fr.stops.slice(1, -1).map(x => x.spot.short).join(' → ');
+        results.push({
+          title: detNames ? `${detNames} に変更` : `ゴールへ直行`,
+          ...fr
+        });
+      });
+    }
+  }
+
+  return results;
+}
+
+// ==================== 6. SVG HAKODATE MAP RENDERER ====================
+function renderHakodateSVG(svgEl, route, options = {}) {
+  const { activeStepIdx = -1, popoverTargetId = 'routes-popover', isNav = false } = options;
+
+  const baseMap = `
+    <rect x="0" y="0" width="400" height="320" fill="#e5eff5"/>
+
+    <g stroke="rgba(46,62,54,0.04)" stroke-width="1">
+      <line x1="0" y1="80" x2="400" y2="80"/>
+      <line x1="0" y1="160" x2="400" y2="160"/>
+      <line x1="0" y1="240" x2="400" y2="240"/>
+      <line x1="100" y1="0" x2="100" y2="320"/>
+      <line x1="200" y1="0" x2="200" y2="320"/>
+      <line x1="300" y1="0" x2="300" y2="320"/>
+    </g>
+
+    <text x="48" y="122" fill="rgba(78,131,163,0.52)" font-size="11" font-weight="700" letter-spacing="3">函館湾</text>
+    <text x="275" y="275" fill="rgba(78,131,163,0.46)" font-size="11" font-weight="700" letter-spacing="3">津軽海峡</text>
+
+    <path d="M 160 0 L 400 0 L 400 225 C 365 215, 310 205, 255 190 C 218 180, 185 195, 160 218 C 138 238, 125 268, 108 292 C 88 312, 42 308, 22 276 C 12 252, 26 218, 52 195 C 86 168, 128 175, 162 152 C 192 132, 182 88, 168 45 Z"
+          fill="#f8fbf9" stroke="#bfd1c7" stroke-width="1.8"/>
+
+    <ellipse cx="64" cy="264" rx="34" ry="26" fill="#e7f3ec" stroke="#bfd1c7" stroke-width="1.2"/>
+    <text x="42" y="277" fill="#538c6e" font-size="9.5" font-weight="700">函館山</text>
+
+    <polygon points="332,48 337,58 348,58 340,65 344,75 332,69 320,75 324,65 316,58 327,58"
+             fill="#e7f3ec" stroke="#73ad8e" stroke-width="1.2"/>
+
+    <g stroke="#e7efeb" stroke-width="2.4" fill="none" stroke-linecap="round">
+      <path d="M 208 148 L 285 98 L 350 48"/>
+      <path d="M 208 148 L 165 182 L 136 208 L 96 222"/>
+      <path d="M 208 148 L 245 162 L 320 175"/>
+    </g>
+
+    <path d="M 78 246 L 106 214 L 138 205 L 185 166 L 210 148 L 248 134 L 298 102 L 332 82"
+          fill="none" stroke="rgba(114,165,196,0.5)" stroke-width="1.8" stroke-dasharray="3 4"/>
+  `;
+
+  let routeLines = '';
+  const stops = route ? route.stops : [];
+  const stopIds = new Set(stops.map(s => s.spot.id));
+
+  if (route && stops.length >= 2) {
+    const color = route.color || '#73ad8e';
+    for (let i = 0; i < stops.length - 1; i++) {
+      const a = stops[i].spot;
+      const b = stops[i + 1].spot;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const nx = -(b.y - a.y) * 0.14;
+      const ny = (b.x - a.x) * 0.14;
+      const cx = mx + nx;
+      const cy = my + ny;
+      const d = `M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x} ${b.y}`;
+
+      const isDoneLeg = isNav && i < activeStepIdx;
+      const isActiveLeg = isNav && i === activeStepIdx;
+      if (isDoneLeg) {
+        routeLines += `<path d="${d}" fill="none" stroke="#73ad8e" stroke-width="2.8" stroke-opacity="0.4" stroke-linecap="round"/>`;
+      } else {
+        routeLines += `<path d="${d}" fill="none" stroke="${color}" stroke-width="${isActiveLeg ? 4.5 : 3.5}" stroke-opacity="0.22" stroke-linecap="round"/>`;
+        routeLines += `<path d="${d}" fill="none" stroke="${color}" stroke-width="${isActiveLeg ? 3.2 : 2.8}" stroke-linecap="round" class="route-anim"/>`;
+      }
+
+      const lx = 0.25 * a.x + 0.5 * cx + 0.25 * b.x;
+      const ly = 0.25 * a.y + 0.5 * cy + 0.25 * b.y;
+      const legMin = stops[i + 1].legFromPrev.minutes;
+      routeLines += `
+        <g transform="translate(${lx}, ${ly})">
+          <rect x="-18" y="-9.5" width="36" height="18" rx="9" fill="#ffffff" stroke="${isDoneLeg ? '#73ad8e' : color}" stroke-width="1.3"/>
+          <text x="0" y="3.5" text-anchor="middle" fill="#2e3e36" font-size="10.5" font-weight="700">${legMin}分</text>
+        </g>
+      `;
+    }
+  }
+
+  let bgPins = '';
+  SPOTS.forEach(sp => {
+    if (stopIds.has(sp.id) || sp.cat === 'hotel') return;
+    bgPins += `
+      <g class="spot-pin-group" onclick="showSpotPopover('${sp.id}', '${popoverTargetId}', ${isNav})">
+        <circle cx="${sp.x}" cy="${sp.y}" r="9" fill="transparent"/>
+        <circle cx="${sp.x}" cy="${sp.y}" r="3.6" fill="#ffffff" stroke="#73ad8e" stroke-width="1.4"/>
+      </g>
+    `;
+  });
+
+  let activePins = '';
+  stops.forEach((st, idx) => {
+    const sp = st.spot;
+    const isStart = idx === 0;
+    const isGoal = idx === stops.length - 1;
+    const isCurrent = isNav && idx === activeStepIdx;
+    const isDone = isNav && idx < activeStepIdx;
+
+    let fill = route.color || '#73ad8e';
+    let label = String(idx);
+    if (isStart) { fill = '#72a5c4'; label = '発'; }
+    else if (isGoal) { fill = '#538c6e'; label = '着'; }
+    if (isDone) fill = '#73ad8e';
+
+    const r = isCurrent ? 11.5 : 10;
+    const labelY = sp.y > 220 ? sp.y - 16 : sp.y + 21;
+
+    activePins += `
+      <g class="spot-pin-group" onclick="showSpotPopover('${sp.id}', '${popoverTargetId}', ${isNav})">
+        ${isCurrent ? `<circle cx="${sp.x}" cy="${sp.y}" r="16" fill="rgba(115,173,142,0.28)"><animate attributeName="r" values="12;19;12" dur="1.6s" repeatCount="indefinite"/></circle>` : ''}
+        <circle cx="${sp.x}" cy="${sp.y}" r="${r}" fill="${fill}" stroke="#ffffff" stroke-width="2"/>
+        <text x="${sp.x}" y="${sp.y + 3.6}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800">${isDone ? '✓' : label}</text>
+        <rect x="${sp.x - (sp.short.length * 5.8 + 8)}" y="${labelY - 11.5}" width="${sp.short.length * 11.6 + 16}" height="18" rx="6" fill="rgba(255,255,255,0.95)" stroke="#bfd1c7" stroke-width="1"/>
+        <text x="${sp.x}" y="${labelY + 1}" text-anchor="middle" fill="#2e3e36" font-size="10.8" font-weight="700">${sp.short}</text>
+      </g>
+    `;
+  });
+
+  svgEl.innerHTML = baseMap + routeLines + bgPins + activePins;
+}
+
+function showSpotPopover(spotId, popoverId, canAddToPlan) {
+  const sp = SPOT_MAP[spotId];
+  const el = document.getElementById(popoverId);
+  if (!sp || !el) return;
+
+  const inCurrentRoute = state.activeRoute && state.activeRoute.stops.some(s => s.spot.id === sp.id);
+
+  el.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div>
+        <div style="font-size:15px;font-weight:700;">${sp.name}</div>
+        ${sp.stay > 0 ? `<div style="font-size:12px;color:var(--text-sub);margin-top:2px;font-weight:500;">目安滞在 ${sp.stay}分</div>` : ''}
+      </div>
+      <button class="btn-secondary" style="height:28px;padding:0 10px;font-size:12px;" onclick="hidePopover('${popoverId}')">✕</button>
+    </div>
+    ${canAddToPlan && !inCurrentRoute && sp.cat !== 'hotel' ? `
+      <div style="margin-top:8px;display:flex;justify-content:flex-end;">
+        <button class="btn-secondary" style="height:34px;font-size:12.5px;border-color:var(--accent);color:var(--accent-deep);background:var(--accent-soft);" onclick="jumpToAddSpot('${sp.id}')">
+          ＋ ここに寄る
+        </button>
+      </div>
+    ` : ''}
+  `;
+  el.classList.add('show');
+}
+
+function hidePopover(id) {
+  document.getElementById(id).classList.remove('show');
+}
+
+function jumpToAddSpot(spotId) {
+  hidePopover('nav-popover');
+  state.replanMode = 'spot';
+  state.replanSpotId = spotId;
+  openReplanModal();
+}
+
+// ==================== 7. UI CONTROLLERS ====================
+function initSelects() {
+  const startSel = document.getElementById('start-spot');
+  const goalSel = document.getElementById('goal-spot');
+  const replanSel = document.getElementById('replan-spot-select');
+
+  SPOTS.filter(s => s.isStart).forEach(s => startSel.add(new Option(s.name, s.id)));
+  SPOTS.filter(s => s.isGoal).forEach(s => goalSel.add(new Option(s.name, s.id)));
+
+  replanSel.add(new Option('📍 見つけた店を入力…', '__custom__'));
+  SPOTS.filter(s => s.cat !== 'hotel').forEach(s => {
+    replanSel.add(new Option(`${s.name}（${s.stay}分）`, s.id));
+  });
+
+  startSel.value = state.startId;
+  goalSel.value = state.goalId;
+  document.getElementById('start-time').value = state.startTime;
+  replanSel.value = state.replanSpotId;
+
+  startSel.addEventListener('change', e => { state.startId = e.target.value; updateGapPreview(); });
+  goalSel.addEventListener('change', e => { state.goalId = e.target.value; updateGapPreview(); });
+  document.getElementById('start-time').addEventListener('change', e => {
+    state.startTime = e.target.value || getNowHHMM();
+    updateGapPreview();
+  });
+
+  replanSel.addEventListener('change', e => {
+    state.replanSpotId = e.target.value;
+    document.getElementById('custom-spot-box').style.display = state.replanSpotId === '__custom__' ? 'block' : 'none';
+    renderReplanCandidates();
+  });
+  document.getElementById('custom-spot-name').addEventListener('input', () => renderReplanCandidates());
+
+  document.querySelectorAll('.mood-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mood = btn.dataset.mood;
+    });
+  });
+
+  updateGapPreview();
+}
+
+function setExtraMin(min) {
+  state.extraMin = Math.max(15, Math.min(360, min));
+  document.querySelectorAll('#extra-chips .chip-btn').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.extra) === state.extraMin);
+  });
+  updateGapPreview();
+}
+
+function stepExtraMin(delta) {
+  setExtraMin(state.extraMin + delta);
+}
+
+function updateGapPreview() {
+  const sMin = toMin(state.startTime);
+  const startSpot = SPOT_MAP[state.startId];
+  const goalSpot = SPOT_MAP[state.goalId];
+  const direct = getLeg(startSpot, goalSpot);
+  const fastestMin = sMin + direct.minutes;
+  const goalLimitMin = fastestMin + state.extraMin;
+
+  state.directMin = direct.minutes;
+  state.goalLimitMin = goalLimitMin;
+  state.goalTime = toHHMM(goalLimitMin);
+
+  // View 1: Departure -> Fastest Arrival
+  document.getElementById('step1-start-time').textContent = state.startTime;
+  document.getElementById('fastest-eta-val').textContent = toHHMM(fastestMin);
+  document.getElementById('fastest-eta-mode').textContent =
+    direct.minutes === 0 ? '同地点 0分' : `${direct.mode} ${direct.minutes}分`;
+
+  // View 2: Formula (Fastest Arrival + Free Time = Target Arrival)
+  document.getElementById('step2-start-time').textContent = state.startTime;
+  document.getElementById('step2-direct-min').textContent = `${direct.minutes}分`;
+  document.getElementById('step2-fastest-time').textContent = toHHMM(fastestMin);
+  document.getElementById('formula-extra-time').textContent = formatDuration(state.extraMin);
+  document.getElementById('goal-eta-sub').textContent = state.goalTime;
+  document.getElementById('extra-display').textContent = `+ ${formatDuration(state.extraMin)}`;
+}
+
+function switchView(viewId) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById(viewId).classList.add('active');
+  hidePopover('routes-popover');
+  hidePopover('nav-popover');
+}
+
+function goToStep2() {
+  updateGapPreview();
+  switchView('view-step2');
+}
+
+function generateAndShowRoutes() {
+  updateGapPreview();
+  const sMin = toMin(state.startTime);
+  const gMin = getGoalLimitMin();
+  state.routes = generateRoutes(state.startId, sMin, state.goalId, gMin, state.mood);
+  state.selectedRouteIdx = 0;
+
+  document.getElementById('routes-summary-pill').textContent =
+    `出発 ${state.startTime} → 目標 ${state.goalTime}`;
+
+  renderRouteTabsAndDetail();
+  switchView('view-routes');
+}
+
+function selectRoute(idx) {
+  state.selectedRouteIdx = idx;
+  hidePopover('routes-popover');
+  renderRouteTabsAndDetail();
+}
+
+function renderRouteTabsAndDetail() {
+  const tabsEl = document.getElementById('route-tabs');
+  tabsEl.style.gridTemplateColumns = `repeat(${Math.max(1, state.routes.length)}, 1fr)`;
+  tabsEl.innerHTML = state.routes.map((r, idx) => `
+    <button class="route-tab ${idx === state.selectedRouteIdx ? 'active' : ''}" onclick="selectRoute(${idx})">
+      <div class="rt-name" style="color:${idx === state.selectedRouteIdx ? r.color : 'inherit'};">${r.label}</div>
+      <div class="rt-sub">${toHHMM(r.etaMin)} 到着</div>
+    </button>
+  `).join('');
+
+  const r = state.routes[state.selectedRouteIdx];
+  renderHakodateSVG(document.getElementById('hakodate-svg'), r, { popoverTargetId: 'routes-popover', isNav: false });
+
+  document.getElementById('btn-start-nav-text').textContent = `${r.label}で案内スタート`;
+
+  const bufBadge = r.bufferMin >= 12
+    ? `<span class="badge badge-green">余裕 +${r.bufferMin}分</span>`
+    : `<span class="badge badge-amber">ぴったり +${r.bufferMin}分</span>`;
+
+  const detailEl = document.getElementById('route-detail-scroll');
+  detailEl.innerHTML = `
+    <div class="route-hero-card">
+      <div style="font-size:15.5px;font-weight:900;">${r.themeName}</div>
+      ${bufBadge}
+    </div>
+    ${renderTimelineHTML(r, -1)}
+  `;
+}
+
+function renderTimelineHTML(route, activeIdx) {
+  return `<div class="timeline">` + route.stops.map((st, idx) => {
+    const isStart = st.isStart;
+    const isGoal = st.isGoal;
+    const isNav = activeIdx >= 0;
+    const isDone = isNav && idx < activeIdx;
+    const isCurrent = isNav && idx === activeIdx;
+
+    let nodeCls = isStart ? 'start' : isGoal ? 'goal' : 'detour';
+    if (isDone) nodeCls = 'done';
+    if (isCurrent) nodeCls = 'current';
+
+    let cardCls = 'tl-card';
+    if (isCurrent) cardCls += ' active-step';
+    else if (isDone) cardCls += ' done-step';
+
+    const legBadge = idx > 0
+      ? `<div class="tl-leg">↓ ${st.legFromPrev.mode} ${st.legFromPrev.minutes}分</div>`
+      : '';
+
+    const timeText = isStart ? toHHMM(st.departMin) : toHHMM(st.arriveMin);
+    const stayInfo = (!isStart && !isGoal)
+      ? `<span class="badge badge-accent">${st.stayMin}分</span>`
+      : isStart
+        ? `<span class="badge badge-cyan">出発</span>`
+        : `<span class="badge badge-green">到着</span>`;
+
+    return `
+      <div class="tl-item">
+        <div class="tl-time">${timeText}</div>
+        <div class="tl-rail">
+          <div class="tl-node ${nodeCls}"></div>
+          <div class="tl-line"></div>
+        </div>
+        <div class="tl-body">
+          ${legBadge}
+          <div class="${cardCls}">
+            <div class="tl-title">
+              <span>${st.spot.name}</span>
+              ${stayInfo}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('') + `</div>`;
+}
+
+// ==================== 8. NAVIGATION VIEW ====================
+function startNavigation() {
+  const base = state.routes[state.selectedRouteIdx];
+  state.activeRoute = JSON.parse(JSON.stringify(base));
+  state.currentStepIdx = 0;
+  state.simNowMin = toMin(state.startTime);
+
+  renderNavView();
+  switchView('view-nav');
+}
+
+function renderNavView() {
+  const r = state.activeRoute;
+  const goalLimitMin = toMin(state.goalTime);
+  const etaMin = r.stops[r.stops.length - 1].arriveMin;
+  const buffer = goalLimitMin - etaMin;
+
+  document.getElementById('nav-clock').textContent = toHHMM(state.simNowMin);
+  document.getElementById('nav-goal-pill').textContent = `目標到着 ${state.goalTime}`;
+
+  const bufBox = document.getElementById('nav-buffer-box');
+  let badgeCls = 'badge-green', bufText = `余裕 +${buffer}分`;
+  if (buffer < 0) { badgeCls = 'badge-red'; bufText = `${Math.abs(buffer)}分超過`; }
+  else if (buffer < 8) { badgeCls = 'badge-amber'; bufText = `残り +${buffer}分`; }
+
+  bufBox.innerHTML = `<span class="badge ${badgeCls}">${bufText}</span>`;
+
+  renderHakodateSVG(document.getElementById('nav-svg'), r, {
+    activeStepIdx: state.currentStepIdx,
+    popoverTargetId: 'nav-popover',
+    isNav: true
+  });
+
+  document.getElementById('nav-timeline-scroll').innerHTML = renderTimelineHTML(r, state.currentStepIdx);
+
+  const advBtn = document.getElementById('btn-advance');
+  const lastIdx = r.stops.length - 1;
+  if (state.currentStepIdx >= lastIdx) {
+    advBtn.textContent = '🎉 到着完了！';
+  } else {
+    const nextName = r.stops[state.currentStepIdx + 1].spot.short;
+    advBtn.textContent = `次：${nextName} →`;
+  }
+}
+
+function advanceStep() {
+  const r = state.activeRoute;
+  const lastIdx = r.stops.length - 1;
+  if (state.currentStepIdx < lastIdx) {
+    state.currentStepIdx += 1;
+    const stop = r.stops[state.currentStepIdx];
+    state.simNowMin = Math.max(state.simNowMin, stop.arriveMin);
+    renderNavView();
+    if (state.currentStepIdx === lastIdx) {
+      showToast(`「${stop.spot.short}」に到着しました`);
+    }
+  } else {
+    switchView('view-step1');
+  }
+}
+
+function shiftSimTime(mins) {
+  state.simNowMin += mins;
+  const r = state.activeRoute;
+  const curIdx = state.currentStepIdx;
+  let cursor = Math.max(state.simNowMin, r.stops[curIdx].departMin);
+  if (state.simNowMin > r.stops[curIdx].departMin) {
+    r.stops[curIdx].departMin = state.simNowMin;
+  }
+  for (let i = curIdx + 1; i < r.stops.length; i++) {
+    const st = r.stops[i];
+    st.arriveMin = cursor + st.legFromPrev.minutes;
+    st.departMin = st.arriveMin + st.stayMin;
+    cursor = st.departMin;
+  }
+  r.etaMin = r.stops[r.stops.length - 1].arriveMin;
+  r.bufferMin = toMin(state.goalTime) - r.etaMin;
+  renderNavView();
+}
+
+// ==================== 9. REPLAN MODAL HANDLERS ====================
+function openReplanModal() {
+  const curSpot = state.activeRoute.stops[state.currentStepIdx].spot;
+  document.getElementById('replan-context-sub').textContent =
+    `現在：${curSpot.short}（${toHHMM(state.simNowMin)}）`;
+
+  document.getElementById('replan-spot-select').value = state.replanSpotId;
+  document.getElementById('custom-spot-box').style.display = state.replanSpotId === '__custom__' ? 'block' : 'none';
+
+  setReplanMode(state.replanMode);
+  document.getElementById('replan-modal').classList.add('open');
+}
+
+function closeReplanModal() {
+  document.getElementById('replan-modal').classList.remove('open');
+}
+
+function setReplanMode(mode) {
+  state.replanMode = mode;
+  document.querySelectorAll('.rm-tab').forEach(b => b.classList.toggle('active', b.dataset.rmode === mode));
+  document.getElementById('rm-panel-spot').style.display = mode === 'spot' ? 'block' : 'none';
+  document.getElementById('rm-panel-delay').style.display = mode === 'delay' ? 'block' : 'none';
+  document.getElementById('rm-panel-mood').style.display = mode === 'mood' ? 'block' : 'none';
+  renderReplanCandidates();
+}
+
+function setReplanStay(min) {
+  state.replanStay = min;
+  document.querySelectorAll('#replan-stay-chips .chip-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.stay) === min));
+  renderReplanCandidates();
+}
+
+function setReplanDelay(min) {
+  state.replanDelay = min;
+  document.querySelectorAll('#replan-delay-chips .chip-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.delay) === min));
+  renderReplanCandidates();
+}
+
+function setReplanMood(m) {
+  state.replanMood = m;
+  document.querySelectorAll('#replan-mood-chips .chip-btn').forEach(b => b.classList.toggle('active', b.dataset.rmood === m));
+  renderReplanCandidates();
+}
+
+function renderReplanCandidates() {
+  const cands = computeReplanCandidates();
+  state.replanCandidates = cands;
+  const el = document.getElementById('replan-candidates');
+
+  el.innerHTML = cands.map((c, idx) => {
+    const chain = c.stops.map(s => s.spot.short).join(' → ');
+    const badge = c.bufferMin >= 8
+      ? `<span class="badge badge-green">余裕 +${c.bufferMin}分</span>`
+      : c.bufferMin >= 0
+        ? `<span class="badge badge-amber">+${c.bufferMin}分</span>`
+        : `<span class="badge badge-red">${Math.abs(c.bufferMin)}分超過</span>`;
+
+    return `
+      <div class="candidate-card" onclick="applyReplan(${idx})">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+          <div style="font-size:14.5px;font-weight:700;">${c.title}</div>
+          ${badge}
+        </div>
+        <div style="font-size:12.5px;color:var(--text-sub);">${chain}（${toHHMM(c.etaMin)} 到着）</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function applyReplan(idx) {
+  const chosen = state.replanCandidates[idx];
+  if (!chosen) return;
+
+  if (chosen.delayApplied) {
+    state.simNowMin += chosen.delayApplied;
+  }
+
+  const visitedPrefix = state.activeRoute.stops.slice(0, state.currentStepIdx);
+  const newTail = chosen.stops.map((st, i) => i === 0
+    ? { ...st, legFromPrev: state.activeRoute.stops[state.currentStepIdx].legFromPrev }
+    : st
+  );
+
+  state.activeRoute.stops = [...visitedPrefix, ...newTail];
+  state.activeRoute.etaMin = chosen.etaMin;
+  state.activeRoute.bufferMin = chosen.bufferMin;
+  state.activeRoute.totalMove = chosen.totalMove;
+
+  closeReplanModal();
+  renderNavView();
+  showToast('ルートを立て直しました');
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  initSelects();
+});
+</script>
+</body>
+</html>
